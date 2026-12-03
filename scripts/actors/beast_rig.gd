@@ -387,6 +387,45 @@ func _build_construct(b: Node3D, acc_mat: Material, glow_mat: Material) -> void:
 		_legs.append(leg)
 
 # ------------------------------------------------------------------ parts
+## A weak point added by the boss mind (BOSSES UNLEASHED §9): a big scale
+## plate on a flank or the back, or a glowing crystal — sized from the torso
+## itself, so it is always a large, visible target, never a pixel.
+func add_weak_part(nm: String) -> bool:
+	if parts.has(nm) or not j.has("torso"):
+		return false
+	var t: Node3D = j.torso
+	var box := AABB()
+	var first := true
+	for c in t.get_children():
+		if c is MeshInstance3D and c.mesh != null:
+			var bb: AABB = c.transform * c.mesh.get_aabb()
+			box = bb if first else box.merge(bb)
+			first = false
+	if first:
+		box = AABB(Vector3(-0.4, -0.3, -0.5), Vector3(0.8, 0.6, 1.0))
+	var c0: Vector3 = box.get_center()
+	var sz: Vector3 = box.size
+	var pos: Vector3
+	var mesh_size: Vector3
+	if nm.ends_with("_l") or nm.ends_with("_r"):
+		var sx := -1.0 if nm.ends_with("_l") else 1.0
+		pos = Vector3(c0.x + sx * sz.x * 0.5, c0.y + sz.y * 0.1, c0.z)
+		mesh_size = Vector3(maxf(0.1, sz.x * 0.12), maxf(0.35, sz.y * 0.55), maxf(0.4, sz.z * 0.5))
+	else:
+		pos = Vector3(c0.x, box.end.y, c0.z + sz.z * 0.1)
+		mesh_size = Vector3(maxf(0.35, sz.x * 0.55), maxf(0.1, sz.y * 0.12), maxf(0.4, sz.z * 0.45))
+	var p := MeshLib.pivot(t, pos, nm)
+	if nm.begins_with("crystal"):
+		var h: float = maxf(mesh_size.x, maxf(mesh_size.y, mesh_size.z)) * 0.9
+		var rot := Vector3(0, 0, -70.0 if nm.ends_with("_l") else (70.0 if nm.ends_with("_r") else 0.0))
+		MeshLib.part(p, MeshLib.prism(Vector3(h * 0.5, h, h * 0.5)), glow_m, Vector3.ZERO, rot, Vector3.ONE, false)
+	else:
+		var plate_mat := MeshLib.mat((body_mat as StandardMaterial3D).albedo_color.darkened(0.25), 0.3, 0.55) if body_mat is StandardMaterial3D else body_mat
+		MeshLib.part(p, MeshLib.box(mesh_size), plate_mat)
+		MeshLib.part(p, MeshLib.box(mesh_size * Vector3(0.6, 0.6, 0.6) + Vector3(0.02, 0.02, 0.02)), crack_mat, Vector3.ZERO, Vector3.ZERO, Vector3(0.35, 0.35, 1.0), false)
+	parts[nm] = p
+	return true
+
 ## A boss part is destroyed: it falls off, the cracks under it glow.
 func break_part(p: String) -> void:
 	if not parts.has(p) or broken.has(p):

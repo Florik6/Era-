@@ -40,6 +40,11 @@ class H:
 		a.statuses.erase("invuln")
 		if a is Boss and a.shield != null:
 			a.shield.clear()
+		if a is Boss:
+			# a boss takes a limited share per hit and holds its phase gates
+			# (BOSSES UNLEASHED): finish it from its last phase
+			a.phase = maxi(int(a.phase), a.def.phases.size() - 1)
+			a.hp = minf(a.hp, 1.0)
 		Combat.deal(by, a, {"amount": a.max_hp * 9.0 + 99999.0, "dtype": "slash", "src": by})
 
 	func _run() -> void:

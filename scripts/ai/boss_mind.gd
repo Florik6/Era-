@@ -91,6 +91,10 @@ var parry_recover := 0.0
 var sidestep_cd := 2.0
 var dash_cd := 2.0
 var _dash_follow := 0.0          # a closer dash ends in a blow (§11)
+var _stuck_t := 0.0
+var _stuck_pos := Vector3.ZERO
+var _side_t := 0.0
+var _side_dir := Vector3.ZERO
 
 # ------------------------------------------------------------ perception
 var habits := {"melee": 0.0, "ranged": 0.0, "spell": 0.0, "dtype": {}, "dodge_l": 0.0, "dodge_r": 0.0, "far": 0.0, "near": 0.0, "block": 0.0, "whiff": 0.0}
@@ -176,12 +180,18 @@ func _add_weak_parts() -> void:
 	if not b.parts.is_empty() or not (b.def.get("parts", {}) as Dictionary).is_empty():
 		return
 	var base_hp: float = BossBalance.ref_dps(float(b.level)) * 9.0
+	# only parts the body can really show (a weak point the hero cannot see
+	# is no weak point at all)
+	if b.rig == null or not b.rig.has_method("add_weak_part"):
+		return
 	if w == "scales":
 		for pn in ["scale_l", "scale_r", "scale_back"]:
-			b.parts[pn] = base_hp
+			if b.rig.add_weak_part(pn):
+				b.parts[pn] = base_hp
 	elif arch == "titan":
 		for pn in ["crystal_l", "crystal_r", "crystal_back"]:
-			b.parts[pn] = base_hp * 1.2
+			if b.rig.add_weak_part(pn):
+				b.parts[pn] = base_hp * 1.2
 
 ## Fitting Legendary Arts (§10): known only if the real NPC rules allow it
 ## (level, discipline; bosses count as having a mentor). Top-tier arts stay
@@ -306,7 +316,10 @@ func _perceive(delta: float) -> void:
 	var to: Vector3 = pl.global_position - b.global_position
 	to.y = 0.0
 	var d := to.length()
-	if d > 9.0:
+	# «far» is measured against the boss's own reach: a mage holding 7 m
+	# from a halberd that reaches 4.6 m is kiting it, even inside 9 m
+	var far_r: float = 9.0 if A.get("keep_away", false) else clampf(_reach() + 2.0, 6.0, 9.0)
+	if d > far_r:
 		habits.far = float(habits.far) + delta
 	elif d < 4.5:
 		habits.near = float(habits.near) + delta
@@ -895,7 +908,7 @@ func _move_and_fight(delta: float, d: float, dir: Vector3, pl) -> void:
 				if not combo.is_empty():
 					return
 	_sprint(sprint, delta)
-	b.move_input = mv
+	b.move_input = _unstick(mv, delta)
 
 ## «Натиск» (§3 adaptation to kiting, §11 distance control): a melee boss
 ## that keeps being shot from range lowers its head and pushes through —
@@ -981,6 +994,34 @@ func _approach_dir(dir: Vector3, pl, d: float) -> Vector3:
 	if _hit_by_pl < 1.5 and pl.is_ranged() and d > 5.0 and arch != "titan":
 		var right: Vector3 = mv.cross(Vector3.UP).normalized()
 		mv = (mv + right * sin(Time.get_ticks_msec() / 1000.0 * 3.2) * 0.55).normalized()
+	return mv
+
+## A rock, a tree or a wall between the boss and the hero: slide along it,
+## and if the body still has not moved for a second, step around it.
+func _unstick(mv: Vector3, delta: float) -> Vector3:
+	if mv.length() < 0.1:
+		_stuck_t = 0.0
+		_stuck_pos = b.global_position
+		return mv
+	if _side_t > 0.0:
+		_side_t -= delta
+		return (mv * 0.35 + _side_dir).normalized() * mv.length()
+	if b.is_on_wall():
+		var n: Vector3 = b.get_wall_normal()
+		n.y = 0.0
+		if n.length() > 0.1 and mv.dot(n) < 0.0:
+			var sl: Vector3 = mv.slide(n.normalized())
+			if sl.length() > 0.2:
+				mv = sl.normalized() * mv.length()
+	_stuck_t += delta
+	if _stuck_t >= 1.0:
+		var moved: float = Vector2(b.global_position.x - _stuck_pos.x, b.global_position.z - _stuck_pos.z).length()
+		if moved < 0.7 and b.dash_t <= 0.0:
+			_side_dir = mv.cross(Vector3.UP).normalized() * (1.0 if randf() < 0.5 else -1.0)
+			_side_t = 0.9
+			stats.unstick = int(stats.get("unstick", 0)) + 1
+		_stuck_t = 0.0
+		_stuck_pos = b.global_position
 	return mv
 
 func _sprint(on: bool, delta: float) -> void:

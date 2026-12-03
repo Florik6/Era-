@@ -252,6 +252,9 @@ class H:
 		await frames(3)
 		boss = Game.world.spawner.spawn_boss(id, spot, lvl)
 		boss.can_escape = false
+		# a measurement duel: no rival reaction at low health (a retreat that
+		# leaves the scene would read as a kill, a rage changes the damage taken)
+		boss.set_meta("rival_react", "probe")
 		_bmax = boss.max_hp
 		_bdmg = boss.base_dmg
 		if boss.brain:
