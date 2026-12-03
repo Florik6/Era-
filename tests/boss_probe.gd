@@ -111,6 +111,8 @@ class H:
 			dmg_to_hero += amount
 		elif t == boss and src == pl:
 			dmg_to_boss += amount
+			var hk: String = "hero:" + _dt + "/" + str(pl.act.get("name", "-")) + ":" + str(pl.act.get("data", {}).get("id", pl.act.get("data", {}).get("anim", "")))
+			_src_dmg[hk] = float(_src_dmg.get(hk, 0.0)) + amount
 
 	func open_spot() -> void:
 		var w = Game.world
@@ -296,9 +298,10 @@ class H:
 						a.queue_free()
 			if _trace and int(t_fight * 30.0) % 30 == 0:
 				var tm = boss.get("mind")
-				print("TR t=%.0f d=%.1f bhp=%.0f%% hhp=%.0f%% tac=%s bact=%s hact=%s bmp=%.0f st=%s" % [t_fight, pl.global_position.distance_to(boss.global_position),
+				print("TR t=%.0f d=%.1f bhp=%.0f%% hhp=%.0f%% tac=%s bact=%s hact=%s bmp=%.0f st=%s bp=%.1f,%.1f,%.1f hp=%.1f,%.1f,%.1f wall=%s mi=%.2f" % [t_fight, pl.global_position.distance_to(boss.global_position),
 					100.0 * boss.hp / boss.max_hp, 100.0 * pl.hp / pl.max_hp, (tm.tactic if tm != null else "-"), str(boss.act.get("name", "")) + ":" + str(boss.act.get("data", {}).get("anim", "")),
-					str(pl.act.get("name", "")), boss.mana, ",".join(boss.statuses.keys())])
+					str(pl.act.get("name", "")), boss.mana, ",".join(boss.statuses.keys()), boss.global_position.x, boss.global_position.y, boss.global_position.z,
+					pl.global_position.x, pl.global_position.y, pl.global_position.z, str(boss.is_on_wall()), boss.move_input.length()])
 			if pl.hp < pl.max_hp * 0.3 and potions < 3:
 				var before: float = pl.hp
 				pl.quick_potion()

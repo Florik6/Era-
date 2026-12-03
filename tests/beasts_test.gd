@@ -48,6 +48,11 @@ class H:
 		if a == null or not is_instance_valid(a) or a.is_dead:
 			return
 		a.statuses.erase("invuln")
+		if a is Boss:
+			# no single blow erases a boss (BOSSES UNLEASHED): the test plays
+			# the last blow of a won fight — final phase, last sliver of health
+			a.phase = maxi(0, (a.def.get("phases", []) as Array).size() - 1)
+			a.hp = minf(a.hp, 1.0)
 		Combat.deal(by, a, {"amount": a.max_hp * 5.0 + 9999.0, "dtype": "slash", "src": by})
 	func tp(pl, p: Vector3) -> void:
 		Game.world._teleport(pl, p)

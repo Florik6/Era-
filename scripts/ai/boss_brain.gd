@@ -589,6 +589,11 @@ func _boss_beam(s: Vector3, e: Vector3, col: Color) -> void:
 ## Every hazard is announced on the ground first (1.2 s), their number is
 ## capped, and a 100° sector toward the hero always stays free — there is
 ## always a safe path (§12).
+## Arena hazards are announced this long before they strike (§12), and
+## a 100° sector toward the hero always stays clear (a safe path).
+const HAZARD_WARN := 1.2
+var last_hazards: Array = []
+
 func _arena_shift(i: int) -> void:
 	var center: Vector3 = b.arena_center if b.get("arena_center") != null and b.arena_center != Vector3.ZERO else b.global_position
 	var dt: String = String(b.natural_dtype)
@@ -598,6 +603,7 @@ func _arena_shift(i: int) -> void:
 		var tv: Vector3 = target.global_position - center
 		safe_a = atan2(tv.z, tv.x)
 	var placed := 0
+	last_hazards.clear()
 	for k in n * 2:
 		if placed >= n:
 			break
@@ -605,9 +611,10 @@ func _arena_shift(i: int) -> void:
 		var p: Vector3 = MagicFX.ground_point(center + Vector3(cos(a), 0, sin(a)) * randf_range(6.0, 11.0))
 		placed += 1
 		var col := Combat.element_color(dt) if dt in ["fire", "ice", "lightning", "dark", "time", "energy"] else Color(1.0, 0.5, 0.2)
-		VFX.telegraph(p, 1.8, 1.2, col)
+		VFX.telegraph(p, 1.8, HAZARD_WARN, col)
+		last_hazards.append(p)
 		var pp := p
-		_later(1.2, func(): _hazard(pp, dt))
+		_later(HAZARD_WARN, func(): _hazard(pp, dt))
 
 func _hazard(p: Vector3, dt: String) -> void:
 	match dt:

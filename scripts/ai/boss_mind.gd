@@ -66,6 +66,9 @@ var _shot_t := 0.0
 var _stun_gap := 0.0
 var advance_t := 0.0      # «Натиск»: closing through a hail of shots
 var advance_cd := 6.0
+var deflect_t := 0.0      # «Отражение»: a guard against a hail of shots
+var deflect_cd := 4.0
+var _proj_heat := 0.0
 var _channel_t := 0.0
 var _sync_t := 5.0
 var punish_t := 0.0
@@ -87,6 +90,7 @@ var parry_cd := 3.0
 var parry_recover := 0.0
 var sidestep_cd := 2.0
 var dash_cd := 2.0
+var _dash_follow := 0.0          # a closer dash ends in a blow (§11)
 
 # ------------------------------------------------------------ perception
 var habits := {"melee": 0.0, "ranged": 0.0, "spell": 0.0, "dtype": {}, "dodge_l": 0.0, "dodge_r": 0.0, "far": 0.0, "near": 0.0, "block": 0.0, "whiff": 0.0}
@@ -209,6 +213,7 @@ func tick(delta: float) -> void:
 	parry_cd -= delta
 	sidestep_cd -= delta
 	dash_cd -= delta
+	_dash_follow -= delta
 	_combo_cd -= delta
 	_arts_t -= delta
 	_shot_t -= delta
@@ -218,6 +223,17 @@ func tick(delta: float) -> void:
 	poise_immune -= delta
 	_stun_gap -= delta
 	advance_cd -= delta
+	deflect_cd -= delta
+	_proj_heat = maxf(0.0, _proj_heat - 2.0 * delta)
+	if deflect_t > 0.0:
+		deflect_t -= delta
+		if deflect_t <= 0.0:
+			# lowering the guard takes a moment: a short, visible opening
+			b.apply_status("exposed", 0.8 * float(D.recover))
+			if arch == "knight" and guard and tactic != "defend" and tactic != "counter":
+				_set_guard(false)
+	elif _proj_heat >= 6.0 and deflect_cd <= 0.0 and DEFLECT_DR.has(arch) and b.can_act() and not b.busy() and combo.is_empty():
+		_start_deflect()
 	if advance_t > 0.0:
 		advance_t -= delta
 		if advance_t <= 0.0:
@@ -834,6 +850,18 @@ func _move_and_fight(delta: float, d: float, dir: Vector3, pl) -> void:
 			# aggress / fury
 			if guard:
 				_set_guard(false)
+			# a titan never lets a hero hide behind its legs for long
+			if behind_t > 2.5 and A.get("rear_guard", false) and b.attack_cd <= 0.0:
+				behind_t = 0.0
+				_start_combo({"id": "rear", "name": "Удар назад", "steps": [{"a": "slam", "w": 0.75, "dmg": 1.2, "arc": 360.0, "aoe": 4.5, "heavy": true, "tele": true}]}, false)
+				return
+			# the closer dash ends in a blow while the hero is still in reach
+			if _dash_follow > 0.0 and b.dash_t <= 0.0 and d <= reach + float(A.lunge) * 0.8 and b.attack_cd <= 0.0:
+				_dash_follow = 0.0
+				stats.dash_strike = int(stats.get("dash_strike", 0)) + 1
+				_start_melee(d, pl)
+				if not combo.is_empty():
+					return
 			if d > reach * 0.9:
 				mv = _approach_dir(dir, pl, d)
 				if d > 6.0:
@@ -853,7 +881,11 @@ func _move_and_fight(delta: float, d: float, dir: Vector3, pl) -> void:
 						_end_advance()
 				# a backing-off hero is opened on only when the step-in can reach
 				var away_v: float = Vector3(pl.velocity.x, 0.0, pl.velocity.z).dot((pl.global_position - b.global_position).normalized())
-				var open_r: float = reach + float(A.lunge) * (0.45 if away_v > 1.5 else 1.0)
+				# a shooter / caster holding its distance steps back the moment the
+				# wind-up shows: open only from close, get there by sprint / dash
+				var holds_range: bool = flags.has("kite") or flags.has("caster") \
+						or (pl.is_ranged() and float(habits.ranged) + float(habits.spell) > float(habits.melee) + 2.0)
+				var open_r: float = reach + float(A.lunge) * (0.45 if away_v > 1.5 or holds_range else 1.0)
 				if d <= open_r and b.attack_cd <= 0.0 and _combo_cd <= 0.0:
 					_start_melee(d, pl)
 					return
@@ -862,11 +894,6 @@ func _move_and_fight(delta: float, d: float, dir: Vector3, pl) -> void:
 				_start_melee(d, pl)
 				if not combo.is_empty():
 					return
-			# a titan never lets a hero hide behind its legs for long
-			if behind_t > 2.5 and A.get("rear_guard", false) and b.attack_cd <= 0.0:
-				behind_t = 0.0
-				_start_combo({"id": "rear", "name": "Удар назад", "steps": [{"a": "slam", "w": 0.75, "dmg": 1.2, "arc": 360.0, "aoe": 4.5, "heavy": true, "tele": true}]}, false)
-				return
 	_sprint(sprint, delta)
 	b.move_input = mv
 
@@ -890,6 +917,45 @@ func _end_advance() -> void:
 	advance_t = 0.0
 	if arch == "knight" and guard and tactic != "defend" and tactic != "counter":
 		_set_guard(false)
+
+## «Отражение» (§7): a knight's shield, a duelist's blade, a titan's
+## closing armour plates against a stream of bullets / arrows. Starts only
+## after the boss has really been shot many times in a short while, lasts
+## 2.5 s, frontal projectiles only (spells and melee pass), then a visible
+## opening; cool-down 10 s on Обычный. Flank it — or wait it out.
+const DEFLECT_DR := {"knight": 0.75, "duelist": 0.6, "titan": 0.5}
+
+func _start_deflect() -> void:
+	deflect_t = 2.5
+	deflect_cd = 10.0 * float(D.recover) / 1.25 + 2.5
+	_proj_heat = 0.0
+	stats.deflect = int(stats.get("deflect", 0)) + 1
+	if arch == "knight" and not two_handed and guard_broken_t <= 0.0:
+		_set_guard(true)
+	var txt := {"knight": "Щит против стрел!", "duelist": "Отбивает выстрелы!", "titan": "Броня смыкается!"}
+	VFX.text(b.chest() + Vector3(0, 1.4, 0), str(txt.get(arch, "Отражение!")), Color(0.75, 0.85, 1.0), 1.0)
+
+func deflect_dr(info: Dictionary) -> float:
+	if info.get("melee", false) or str(info.get("school", "")) != "":
+		return 0.0
+	var is_proj: bool = str(info.get("proj", "")) != ""
+	if is_proj:
+		var srcp = info.get("src")
+		if srcp != null and is_instance_valid(srcp) and srcp == _target():
+			_proj_heat += 1.0
+	if deflect_t <= 0.0 or not is_proj:
+		return 0.0
+	var src = info.get("src")
+	if src == null or not is_instance_valid(src):
+		return 0.0
+	var to: Vector3 = src.global_position - b.global_position
+	to.y = 0.0
+	if to.length() < 0.1 or b.facing.dot(to.normalized()) < 0.3:
+		return 0.0
+	stats.deflect_soak = float(stats.get("deflect_soak", 0.0)) + float(info.get("amount", 0.0)) * float(DEFLECT_DR.get(arch, 0.0))
+	if randf() < 0.15:
+		VFX.parry_fx(b.chest() + to.normalized() * 0.8, to.normalized())
+	return float(DEFLECT_DR.get(arch, 0.0))
 
 func advance_dr(info: Dictionary) -> float:
 	if advance_t <= 0.0 or info.get("melee", false):
@@ -939,6 +1005,7 @@ func _closer(d: float, dir: Vector3, pl) -> bool:
 				return false
 			if b.dash_to(_aim_dir(pl, 0.3), dist, Motion.dash_dur(dist), "charge", 25.0):
 				dash_cd = 6.0 * (0.7 if flags.has("kite") else 1.0)
+				_dash_follow = Motion.dash_dur(dist) + 0.6
 				stats.closers += 1
 				return true
 		"leap":
@@ -1023,6 +1090,9 @@ func _start_combo(c: Dictionary, fast: bool) -> void:
 	if recent.size() > 2:
 		recent.pop_back()
 	stats.combos += 1
+	var ids: Dictionary = stats.get("combo_ids", {})
+	ids[str(c.id)] = int(ids.get(str(c.id), 0)) + 1
+	stats["combo_ids"] = ids
 	_combo_step()
 
 func _combo_tick(delta: float, d: float, dir: Vector3, pl) -> void:
@@ -1137,13 +1207,25 @@ func on_perfect_parried() -> void:
 	combo = {}
 	parry_t = 0.0
 	b.act = {}
+	stats.perfect_parried = int(stats.get("perfect_parried", 0)) + 1
 	if poise_immune <= 0.0:
 		poise -= poise_max * 0.55
 		poise_regen_t = 4.0
 		if poise <= 0.0:
 			break_poise("Сокрушающее парирование!")
+			b.apply_status("vulnerable", 3.0)
 			return
+	if _stun_gap <= 0.0 and not b.statuses.has("staggered"):
+		# a perfect parry of a heavy blow makes it reel — once in a while:
+		# the next parries inside the gap open it up without a stun
+		var dur := 1.5 * float(D.recover) / 1.25
+		b.statuses["stun"] = {"t": dur}
+		_stun_gap = dur + 6.0
+		cc_gap = dur + 1.0
+		b.apply_status("vulnerable", 3.0)
+		return
 	b.apply_status("exposed", 1.5)
+	b.apply_status("vulnerable", 1.5)
 
 # ------------------------------------------------------------------ arts
 ## Legendary Arts with real mana and cool-down through AbilityExec; the

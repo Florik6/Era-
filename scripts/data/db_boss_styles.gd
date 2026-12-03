@@ -46,24 +46,24 @@ const COMBOS := {
 	"duelist": [
 		{"id": "weave", "name": "Клинковая вязь", "steps": [{"a": "thrust", "w": 0.4, "dmg": 0.8, "arc": 60.0, "lunge": 2.6}, {"a": "slash", "w": 0.34, "dmg": 0.8, "arc": 120.0}, {"a": "slash2", "w": 0.32, "dmg": 0.9, "arc": 120.0}]},
 		{"id": "feint", "name": "Ложный выпад", "steps": [{"a": "thrust", "w": 0.45, "feint": true}, {"a": "thrust", "w": 0.28, "dmg": 1.2, "arc": 60.0, "lunge": 3.6}]},
-		{"id": "squall", "name": "Шквал", "steps": [{"a": "slash", "w": 0.32, "dmg": 0.7, "arc": 120.0}, {"a": "slash2", "w": 0.3, "dmg": 0.7, "arc": 120.0}, {"a": "thrust", "w": 0.3, "dmg": 0.8, "arc": 60.0, "lunge": 2.0}, {"a": "overhead", "w": 0.55, "dmg": 1.3, "arc": 90.0, "heavy": true}]},
+		{"id": "squall", "name": "Шквал", "steps": [{"a": "slash", "w": 0.32, "dmg": 0.7, "arc": 120.0}, {"a": "slash2", "w": 0.3, "dmg": 0.7, "arc": 120.0}, {"a": "thrust", "w": 0.3, "dmg": 0.8, "arc": 60.0, "lunge": 2.0}, {"a": "overhead", "w": 0.55, "dmg": 1.3, "arc": 90.0, "heavy": true, "tele": true}]},
 		{"id": "riposte_line", "name": "Встречный росчерк", "steps": [{"a": "slash2", "w": 0.3, "dmg": 0.9, "arc": 130.0, "lunge": 1.6}, {"a": "thrust", "w": 0.45, "feint": true}, {"a": "slash", "w": 0.3, "dmg": 1.0, "arc": 130.0}]},
 	],
 	"knight": [
-		{"id": "bash_cut", "name": "Удар щитом и рубка", "steps": [{"a": "kick", "w": 0.45, "dmg": 0.55, "arc": 80.0, "lunge": 1.8, "bash": true}, {"a": "overhead", "w": 0.6, "dmg": 1.35, "arc": 90.0, "heavy": true}]},
+		{"id": "bash_cut", "name": "Удар щитом и рубка", "steps": [{"a": "kick", "w": 0.45, "dmg": 0.55, "arc": 80.0, "lunge": 1.8, "bash": true}, {"a": "overhead", "w": 0.6, "dmg": 1.35, "arc": 90.0, "heavy": true, "tele": true}]},
 		{"id": "double", "name": "Двойная рубка", "steps": [{"a": "slash", "w": 0.45, "dmg": 1.0, "arc": 120.0, "lunge": 1.4}, {"a": "slash2", "w": 0.42, "dmg": 1.1, "arc": 120.0}]},
 		{"id": "crush", "name": "Сокрушение", "steps": [{"a": "overhead", "w": 0.8, "dmg": 1.8, "arc": 80.0, "heavy": true, "tele": true, "aoe": 2.2}]},
-		{"id": "march", "name": "Натиск строя", "steps": [{"a": "thrust", "w": 0.4, "dmg": 0.9, "arc": 60.0, "lunge": 2.4}, {"a": "slash", "w": 0.5, "feint": true}, {"a": "overhead", "w": 0.5, "dmg": 1.3, "arc": 90.0, "heavy": true}]},
+		{"id": "march", "name": "Натиск строя", "steps": [{"a": "thrust", "w": 0.4, "dmg": 0.9, "arc": 60.0, "lunge": 2.4}, {"a": "slash", "w": 0.5, "feint": true}, {"a": "overhead", "w": 0.5, "dmg": 1.3, "arc": 90.0, "heavy": true, "tele": true}]},
 	],
 	"knight_2h": [
-		{"id": "reaper", "name": "Жатва", "steps": [{"a": "slash", "w": 0.4, "dmg": 1.1, "arc": 160.0, "lunge": 1.8}, {"a": "slash2", "w": 0.36, "dmg": 1.1, "arc": 160.0}, {"a": "overhead", "w": 0.55, "dmg": 1.6, "arc": 90.0, "heavy": true}]},
-		{"id": "whirl", "name": "Вихрь двуручника", "steps": [{"a": "spin", "w": 0.55, "dmg": 1.0, "arc": 360.0, "tele": true}, {"a": "overhead", "w": 0.5, "dmg": 1.5, "arc": 80.0, "heavy": true, "lunge": 2.0}]},
+		{"id": "reaper", "name": "Жатва", "steps": [{"a": "slash", "w": 0.4, "dmg": 1.1, "arc": 160.0, "lunge": 1.8}, {"a": "slash2", "w": 0.36, "dmg": 1.1, "arc": 160.0}, {"a": "overhead", "w": 0.55, "dmg": 1.6, "arc": 90.0, "heavy": true, "tele": true}]},
+		{"id": "whirl", "name": "Вихрь двуручника", "steps": [{"a": "spin", "w": 0.55, "dmg": 1.0, "arc": 360.0, "tele": true}, {"a": "overhead", "w": 0.5, "dmg": 1.5, "arc": 80.0, "heavy": true, "lunge": 2.0, "tele": true}]},
 		{"id": "feint2h", "name": "Обманный замах", "steps": [{"a": "overhead", "w": 0.5, "feint": true}, {"a": "slash", "w": 0.3, "dmg": 1.2, "arc": 150.0, "lunge": 2.6}]},
 	],
 	"brute": [
 		{"id": "smash", "name": "Сокрушающий удар", "steps": [{"a": "slam", "w": 0.75, "dmg": 1.5, "arc": 360.0, "aoe": 3.0, "heavy": true, "tele": true}]},
 		{"id": "swat_smash", "name": "Отмах и удар", "steps": [{"a": "slash", "w": 0.5, "dmg": 1.0, "arc": 150.0, "lunge": 1.6}, {"a": "slam", "w": 0.7, "dmg": 1.4, "arc": 360.0, "aoe": 2.6, "heavy": true, "tele": true}]},
-		{"id": "sweep", "name": "Размашистая серия", "steps": [{"a": "slash", "w": 0.5, "dmg": 0.9, "arc": 170.0}, {"a": "slash2", "w": 0.45, "dmg": 0.9, "arc": 170.0}, {"a": "overhead", "w": 0.6, "dmg": 1.3, "arc": 90.0, "heavy": true, "lunge": 2.0}]},
+		{"id": "sweep", "name": "Размашистая серия", "steps": [{"a": "slash", "w": 0.5, "dmg": 0.9, "arc": 170.0}, {"a": "slash2", "w": 0.45, "dmg": 0.9, "arc": 170.0}, {"a": "overhead", "w": 0.6, "dmg": 1.3, "arc": 90.0, "heavy": true, "lunge": 2.0, "tele": true}]},
 	],
 	"titan": [
 		{"id": "stomp", "name": "Топот", "steps": [{"a": "slam", "w": 0.95, "dmg": 1.6, "arc": 360.0, "aoe": 5.0, "heavy": true, "tele": true}]},
@@ -73,7 +73,7 @@ const COMBOS := {
 	"beast": [
 		{"id": "maul", "name": "Растерзание", "steps": [{"a": "bite", "w": 0.38, "dmg": 0.9, "arc": 90.0, "lunge": 2.4}, {"a": "claw", "w": 0.3, "dmg": 0.8, "arc": 130.0}, {"a": "claw", "w": 0.3, "dmg": 0.8, "arc": 130.0}]},
 		{"id": "pounce", "name": "Бросок", "steps": [{"a": "attack", "w": 0.55, "dmg": 1.3, "arc": 90.0, "lunge": 5.0, "heavy": true, "tele": true}]},
-		{"id": "feint_bite", "name": "Ложный бросок", "steps": [{"a": "bite", "w": 0.4, "feint": true}, {"a": "claw", "w": 0.28, "dmg": 1.0, "arc": 140.0, "lunge": 2.8}, {"a": "bite", "w": 0.45, "dmg": 1.3, "arc": 90.0, "heavy": true}]},
+		{"id": "feint_bite", "name": "Ложный бросок", "steps": [{"a": "bite", "w": 0.4, "feint": true}, {"a": "claw", "w": 0.28, "dmg": 1.0, "arc": 140.0, "lunge": 2.8}, {"a": "bite", "w": 0.45, "dmg": 1.3, "arc": 90.0, "heavy": true, "tele": true}]},
 	],
 	"caster": [
 		{"id": "staff", "name": "Удар посохом", "steps": [{"a": "slash", "w": 0.42, "dmg": 0.7, "arc": 120.0}, {"a": "thrust", "w": 0.4, "dmg": 0.8, "arc": 70.0, "lunge": 1.2}]},

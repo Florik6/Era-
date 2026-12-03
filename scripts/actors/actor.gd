@@ -9,6 +9,8 @@ signal died(actor, killer)
 const LAYER_WORLD := 1
 const LAYER_ACTOR := 2
 const LAYER_DESTRUCT := 4
+## Movement while a ranged attack is in progress (share of the run speed).
+const RANGED_BUSY_MOVE := 0.6
 
 var actor_id := ""
 var display_name := ""
@@ -594,8 +596,11 @@ func _move(delta: float) -> void:
 		if mi.length() > 1.0:
 			mi = mi.normalized()
 		var spd := speed()
-		if busy() and not is_ranged():
-			spd *= 0.35
+		if busy():
+			# a melee swing plants the feet; aiming a bow, a gun or a staff
+			# bolt still lets the body walk — but not run: kiting at full
+			# speed while shooting non-stop left melee foes nothing to answer
+			spd *= RANGED_BUSY_MOVE if is_ranged() else 0.35
 		var target := mi * spd
 		var cur_len := move_vel.length()
 		# hard reversal at speed: a short skid with dust (feels the body's weight)

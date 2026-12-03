@@ -265,6 +265,9 @@ class H:
 		# ------------------------------------------------ 6. victory
 		pl.apply_status("invuln", 999999.0)
 		b.statuses.erase("invuln")
+		# the last blow of a won fight (a single blow never erases a boss)
+		b.phase = maxi(b.phase, (b.def.get("phases", []) as Array).size() - 1)
+		b.hp = minf(b.hp, 1.0)
 		Combat.deal(pl, b, {"amount": b.hp + 99999.0, "dtype": "blunt", "src": pl, "melee": true})
 		await rwait(1.0)
 		print("DBG kill: valid=", is_instance_valid(b), " dead=", b.is_dead if is_instance_valid(b) else "-", " hp=", b.hp if is_instance_valid(b) else -1, " st=", b.statuses.keys() if is_instance_valid(b) else [], " rigdead=", rig.dead if is_instance_valid(rig) else "-", " paused=", get_tree().paused, " ui=", w.ui.top_name())

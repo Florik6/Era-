@@ -168,6 +168,7 @@ func take_damage(info: Dictionary) -> float:
 	if mind != null:
 		amount *= 1.0 - mind.adapt_resist(str(info.get("dtype", "slash")))
 		amount *= 1.0 - mind.advance_dr(info)
+		amount *= 1.0 - mind.deflect_dr(info)
 	# no single blow erases a boss: a share cap per hit and phase gates
 	amount = minf(amount, max_hp * BossBalance.hit_cap(self))
 	var gate := _phase_gate_hp()
@@ -283,7 +284,8 @@ func _on_death(killer) -> void:
 	if shield != null:
 		shield.clear()
 	# its summons and constructs do not outlive it (no endless adds)
-	for a in Game.actors_near(global_position, 60.0):
+	# (a wide net: a servant that chased the hero across the hall counts too)
+	for a in Game.actors_near(global_position, 250.0):
 		if a != self and not a.is_dead and a.has_meta("boss_add") and int(a.get_meta("boss_add")) == get_instance_id():
 			AbilityExec.despawn(a)
 	super._on_death(killer)

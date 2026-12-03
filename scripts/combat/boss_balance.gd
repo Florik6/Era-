@@ -39,10 +39,29 @@ const DIFF := {
 }
 const DIFF_ORDER := ["normal", "hard", "legendary", "nightmare"]
 
-## Probe-measured damage per second of a typical hero at level L (median of
-## the five builds; ln-fit of 15 core-boss fights per build, 2026-12).
+## Probe-measured damage per second of a typical hero at level L.
+## Base: ln-fit of the first measurement; ERA_K: the correction from the
+## second, clean measurement (tests/boss_probe.gd, 15 core bosses × sword,
+## two-hander, bow/firearm, fire mage; fresh bag, revived hero, no stray
+## monsters). The mix weighs melee and ranged builds equally (geometric
+## mean) but never so high that a melee hero's fight leaves the target
+## window: k = min(mix, melee × 1.3). Firearms of eras 3–4 still kill
+## faster than the window (see the report) — that is a weapon question,
+## not something boss health should hide.
+const ERA_L := [7.5, 14.5, 21.5, 28.5, 37.0]
+const ERA_K := [1.0, 1.45, 1.3, 1.75, 2.5]
+
 static func ref_dps(lvl: float) -> float:
-	return 29.0 * exp(0.124 * (lvl - 7.5))
+	var k := float(ERA_K[0])
+	if lvl >= float(ERA_L[ERA_L.size() - 1]):
+		k = float(ERA_K[ERA_K.size() - 1])
+	elif lvl > float(ERA_L[0]):
+		for i in range(1, ERA_L.size()):
+			if lvl <= float(ERA_L[i]):
+				var f: float = (lvl - float(ERA_L[i - 1])) / (float(ERA_L[i]) - float(ERA_L[i - 1]))
+				k = exp(lerpf(log(float(ERA_K[i - 1])), log(float(ERA_K[i])), f))
+				break
+	return 29.0 * exp(0.124 * (lvl - 7.5)) * k
 
 ## HP of a typical hero at level L (class average, gear of the level).
 static func ref_hero_hp(lvl: float) -> float:
