@@ -78,6 +78,8 @@ static func block_reason(a: Actor, id: String, aim := Vector3.ZERO) -> String:
 		return "выберите цель: рядом нет подходящей"
 	if e.kind == "technique" and not ArtsFX.target_comp(e).is_empty() and ArtsFX.pick_target(a, e, aim) == null:
 		return "выберите цель: повернитесь к противнику (до %d м)" % int(float(ArtsFX.target_comp(e).get("rng", ArtsFX.TARGET_COMPS[str(ArtsFX.target_comp(e).c)][0])))
+	if e.kind == "technique" and (e.get("fx", []) as Array).any(func(f): return str(f.get("c", "")) == "a_recall") and live_summons(a).is_empty():
+		return "некого отзывать: нет призванных существ"     # refused before any mana is spent
 	return ""
 
 static func use(a: Actor, id: String, aim: Vector3) -> bool:

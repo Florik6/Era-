@@ -1,0 +1,151 @@
+# ERA 0.16.1 — tests/arts_usable_test.tscn, part 2: every Legendary Art through the menu (assign by tap) and a tap on the HUD button
+# id|№ in category|name|hero animation|mana spent/cost|cooldown|VFX|what changed in the world|verdict
+CHECK OK   old save: every learnt art is still learnt (nothing to buy again)  (["lt_spiral_core", "lt_black_spark", "lt_shadow_double", "lt_flesh_mend", "lt_phase_step", "lt_absolute_rune", "lt_astral_emperor"])
+CHECK OK   old save: art points are not lost  (5 vs 5)
+CHECK OK   old save: migration put the learnt arts on the «Техники» panel  (["lt_spiral_core", "lt_black_spark", "lt_shadow_double", "lt_flesh_mend"])
+CHECK OK   old save: the spells of Набор 1 are untouched  (["fireball", "ignite", "frostbolt", ""])
+CHECK OK   HUD: the panel switch «⇄» is shown once an art is learnt
+CHECK OK   HUD «menu» opens the pause menu
+CHECK OK   Пауза → «Персонаж»  (character)
+CHECK OK   Персонаж → «Способности»  (skills)
+CHECK OK   Способности → «ЛЕГЕНДАРНЫЕ ТЕХНИКИ»  (arts)
+CHECK OK   ten categories on the screen (Спиральная энергия … Высшие техники)
+CHECK OK   «Изученные»: every learnt art is listed (they never disappear)  (7 / 7)
+CHECK OK   a card shows status, mana, cool-down, how it is applied, weapon and class, usability, the panel place  (1. Спиральное ядро | ✓ Изучено · Спиральная энергия | мана 14
+CHECK OK   «НАЗНАЧИТЬ НА ПАНЕЛЬ» asks for the cell (4 cells with what is in them)
+CHECK OK   the tap on the cell assigns the art there (and the HUD switches to «Техники»)  (["", "lt_black_spark", "lt_spiral_core", "lt_flesh_mend"])
+CHECK OK   back in the world (every screen closed by its cross)
+CHECK OK   HUD: cell 3 shows «Спиральное ядро»
+CHECK OK   TAP «Спиральное ядро»: the hero plays its animation (palm), the sphere VFX runs, the dummy is hit  (anim=palm vfx=true hp 6000→4624)
+CHECK OK   …mana is spent (its price) and the cool-down starts  (spent 14.0 of 14.0, cd true)
+CHECK OK   a second tap during the cool-down says «способность восстанавливается — N с»  (["Спиральное ядро: способность восстанавливается — 3 с"])
+CHECK OK   without mana: «недостаточно маны: требуется N»  (["Спиральное ядро: недостаточно маны: требуется 14 (есть 1)"])
+CHECK OK   stunned: «невозможно использовать во время оглушения»  (["Спиральное ядро: невозможно использовать во время оглушения"])
+CHECK OK   a target art with nobody in front: «выберите цель» (and no mana is taken)  (["Чёрная искра: выберите цель: повернитесь к противнику (до 16 м)"])
+CHECK OK   TAP «Чёрная искра» (ranged, on a target): a real black flame on the target  (st=["root", "black_fire"])
+CHECK OK   TAP «Теневой двойник»: a temporary ALLIED ACTOR appears (not just an animation)  (summons 0→1)
+CHECK OK   TAP «Руна абсолютной защиты»: a real dome stands (absorbs damage)
+CHECK OK   TAP «Фазовый шаг»: a real learnt teleport (blink counted, ~7 m)  (7.0 m)
+CHECK OK   TAP «Астральный Император»: an energy avatar with a model stands and acts (hits the dummies)  (meshes 28, hp 12000→4793)
+CHECK OK   a second TAP on «Астральный Император» takes the form off (toggle), with a message  (["АСТРАЛЬНЫЙ ИМПЕРАТОР: форма снята"])
+CHECK OK   Hardcore medical menu lists «Восстановление плоти» for the chosen wound
+CHECK OK   …the tap treats THAT wound (bleeding stopped or severity lower), mana spent, cool-down  (before sev 2 bleed 2 → { "id": 1, "zone": "leg_l", "type": "cut", "sev": 2, "bleed": 1, "bandaged": false, "treated": false, "splinted": false, "infect": 0.0, "infected": false, "worsen": 0.0, "heal": 0.7, "clot": 0.0, "t": 0.33160888295368, "src": "тест" })
+CHECK OK   save
+CHECK OK   after a restart the arts are still learnt
+CHECK OK   …and still assigned to the same cells  (["", "lt_phase_step", "lt_spiral_core", "lt_astral_emperor"] vs ["", "lt_phase_step", "lt_spiral_core", "lt_astral_emperor"])
+CHECK OK   …and a tap uses it again after the restart
+CHECK OK   registry: 100 techniques, unique ids, all reachable through DBAbilities
+CHECK OK   every effect component of every technique has a handler  ([])
+CHECK OK   no passive techniques in the real implementation (all 100 are actives with a button)  ([])
+CHECK OK   every technique's animation exists in the humanoid rig  ([])
+CHECK OK   all 100 can be learnt through the normal learning rules  ([])
+ART lt_spiral_core|1|Спиральное ядро|palm|14/14|КД|VFX|урон 15479; перемещение 3.4 м|OK
+ART lt_twin_core|2|Двойное ядро|palm|18/18|КД|VFX|урон 16371; перемещение 3.4 м; статус цели rival_rage|OK
+ART lt_great_core|3|Великое спиральное ядро|palm|26/26|КД|VFX|урон 18000; перемещение 5.0 м; статус цели rival_rage|OK
+ART lt_cutting_vortex|4|Режущий вихрь|throw|28/28|КД|VFX|урон 5352; статус цели bleed; объект техники|OK
+ART lt_breaker_sphere|5|Сфера разрушения|palm|34/34|КД|VFX|урон 18000; перемещение 5.0 м|OK
+ART lt_spiral_throw|6|Спиральный бросок|throw|40/40|КД|VFX|урон 18000; объект техники; статус цели rival_rage|OK
+ART lt_vortex_rush|7|Вихревой натиск|rush|46/46|КД|VFX|урон 18000; перемещение 4.7 м|OK
+ART lt_core_split|8|Расщепление ядра|throw|54/54|КД|VFX|урон 11925; объект техники|OK
+ART lt_vortex_crown|9|Корона вихря|channel|66/66|КД|VFX|урон 3393; объект техники|OK
+ART lt_absolute_heart|10|Сердце абсолютного вращения|channel|130/130|КД|VFX|урон 15038; статус героя exhausted (цена); призыв +1; зона|OK
+ART lt_black_spark|1|Чёрная искра|seal|14/14|КД|VFX|урон 76; статус цели black_fire|OK
+ART lt_abyss_flame|2|Пламя бездны|seal|18/18|КД|VFX|урон 2658; статус цели black_fire; зона|OK
+ART lt_fire_spiral|3|Огненная спираль|channel|26/26|КД|VFX|урон 5164; статус цели burn; объект техники|OK
+ART lt_black_wall|4|Стена чёрного огня|seal|28/28|КД|VFX|объект техники|OK
+ART lt_burning_blades|5|Пылающие клинки|cast|34/34|КД|VFX|статус героя art_imbue|OK
+ART lt_fire_dragon|6|Огненный дракон|seal|40/40|КД|VFX|урон 13810; статус цели burn; объект техники|OK
+ART lt_fading_seal|7|Печать угасания|seal|46/46|КД|VFX|статус цели fading_seal; зона|OK
+ART lt_ash_wings|8|Крылья пепла|rush|54/54|КД|VFX|урон 845; перемещение 4.7 м; зона|OK
+ART lt_thousand_tongues|9|Тысяча чёрных языков|channel|66/66|КД|VFX|урон 18000; статус цели black_fire|OK
+ART lt_last_star|10|Пламя последней звезды|channel|135/135|КД|VFX|урон 12194; статус героя exhausted (цена); зона|OK
+ART lt_storm_palm|1|Грозовая ладонь|palm|14/14|КД|VFX|урон 4328; статус цели stun|OK
+ART lt_lightning_spear|2|Молниевое копьё|throw|18/18|КД|VFX|урон 4697|OK
+ART lt_thunder_lunge|3|Громовой выпад|rush|26/26|КД|VFX|урон 18000; перемещение 4.7 м|OK
+ART lt_branching_arc|4|Разветвлённая дуга|palm|28/28|КД|VFX|урон 9754|OK
+ART lt_lightning_claws|5|Когти молнии|slash|28/34|КД|VFX|урон 18000|OK
+ART lt_electric_double|6|Электрический двойник|seal|40/40|КД|VFX|призыв +1|OK
+ART lt_storm_carapace|7|Грозовой панцирь|channel|46/46|КД|VFX|статус героя art_carapace|OK
+ART lt_thousand_discharges|8|Тысяча разрядов|palm|54/54|КД|VFX|урон 13872|OK
+ART lt_sky_piercer|9|Небесный пронзатель|channel|66/66|КД|VFX|урон 18000|OK
+ART lt_thunder_lord|10|Повелитель небесного грома|channel|130/130|КД|VFX|урон 18000; статус героя exhausted (цена)|OK
+ART lt_water_dragon|1|Водяной дракон|seal|14/14|КД|VFX|урон 9114; статус цели wet,slow; объект техники|OK
+ART lt_water_prison|2|Водяная темница|seal|18/18|КД|VFX|урон 234; статус цели silenced,wet; статус героя root|OK
+ART lt_great_wave|3|Великая волна|seal|26/26|КД|VFX|урон 10775; статус цели wet; призыв +1|OK
+ART lt_wind_blades|4|Ветровые лезвия|throw|28/28|КД|VFX|урон 8899; статус цели bleed; объект техники|OK
+ART lt_air_palm|5|Воздушная ладонь|seal|34/34|КД|VFX|урон 6000; статус цели knockdown|OK
+ART lt_storm_leap|6|Штормовой прыжок|cast|40/40|КД|VFX|урон 9683; статус цели burn; перемещение 1.6 м|OK
+ART lt_stone_dragon|7|Каменный дракон|seal|46/46|КД|VFX|урон 1482; объект техники|OK
+ART lt_earth_prison|8|Земляная тюрьма|seal|54/54|КД|VFX|урон 1465; камень/ландшафт|OK
+ART lt_lava_flow|9|Лавовый поток|seal|66/66|КД|VFX|урон 1690; зона; статус цели slow|OK
+ART lt_four_streams|10|Владыка четырёх потоков|channel|125/125|КД|VFX|урон 3744; статус героя exhausted (цена); зона; объект техники|OK
+ART lt_mirror_gaze|1|Зеркальный взгляд|seal|14/14|КД|VFX|урон 594; статус героя art_foresight|OK
+ART lt_hunter_eye|2|Глаз охотника|seal|18/18|КД|VFX|урон 734; статус цели art_exposed|OK
+ART lt_false_silhouette|3|Ложный силуэт|seal|26/26|КД|VFX|урон 229; статус героя stealth; призыв +1|OK
+ART lt_shadow_maze|4|Лабиринт теней|seal|28/28|КД|VFX|урон 787; статус цели art_confused,stun; объект техники|OK
+ART lt_perception_seal|5|Печать восприятия|seal|34/34|КД|VFX|урон 590; статус цели art_confused; раскрытие скрытого|OK
+ART lt_reflected_art|6|Отражённая техника|seal|40/40|КД|VFX|урон 2416; статус цели art_confused,stun,burn|OK
+ART lt_thousand_reflections|7|Тысяча отражений|seal|46/46|КД|VFX|урон 424; призыв +4; статус цели stun|OK
+ART lt_unseen_threat|8|Невидимая угроза|seal|54/54|КД|VFX|статус цели art_misdirect|OK
+ART lt_lord_gaze|9|Взгляд владыки|seal|66/66|КД|VFX|урон 102; статус цели revealed; статус героя lord_gaze|OK
+ART lt_endless_mirror|10|Бесконечное зеркало|channel|120/120|КД|VFX|статус цели stasis,art_exposed; статус героя root,art_holding,exhausted (цена)|OK
+ART lt_shadow_double|1|Теневой двойник|seal|14/14|КД|VFX|призыв +1|OK
+ART lt_guardian_double|2|Двойник-защитник|seal|18/18|КД|VFX|урон 102; призыв +1|OK
+ART lt_decoy_double|3|Двойник-обманка|seal|26/26|КД|VFX|призыв +1|OK
+ART lt_beast_pact|4|Звериный договор|summon|28/28|КД|VFX|урон 61; призыв +1|OK
+ART lt_great_beast|5|Призыв великого зверя|summon|34/34|КД|VFX|урон 426; статус цели stun; призыв +2|OK
+ART lt_binding_seal|6|Связывающая печать|seal|40/40|КД|VFX|урон 158|OK
+ART lt_suppression_seal|7|Печать подавления|seal|46/46|КД|VFX|статус цели art_suppressed|OK
+ART lt_return_seal|8|Печать возвращения|seal|54/54|КД|VFX|урон 61; призванные отозваны к герою (1)|OK
+ART lt_rune_chain|9|Великая рунная цепь|seal|66/66|КД|VFX|урон 1681; статус цели slow,art_chained|OK
+ART lt_summon_cathedral|10|Собор призывов|summon|140/140|КД|VFX|урон 2687; статус героя exhausted (цена); призыв +5; камень/ландшафт|OK
+ART lt_ghost_hand|1|Призрачная рука|channel|36/36|КД|VFX|урон 10293; призыв +1; статус цели knockdown|OK
+ART lt_astral_ribs|2|Астральные рёбра|channel|45/45|КД|VFX|аватар|OK
+ART lt_ghost_guardian|3|Призрачный страж|channel|55/55|КД|VFX|урон 1493; аватар|OK
+ART lt_titan_fist|4|Кулак титана|channel|52/52|КД|VFX|урон 17122; статус цели stun|OK
+ART lt_ancient_spirit_shield|5|Щит древнего духа|channel|58/58|КД|VFX|аватар|OK
+ART lt_astral_knight_blade|6|Клинок астрального рыцаря|channel|60/60|КД|VFX|урон 13658|OK
+ART lt_keeper_halfform|7|Полуформа хранителя|channel|75/75|КД|VFX|аватар|OK
+ART lt_giant_wings|8|Крылья исполина|channel|60/60|КД|VFX|урон 5344; перемещение 3.6 м|OK
+ART lt_armed_keeper|9|Вооружённый хранитель|channel|95/95|КД|VFX|аватар|OK
+ART lt_astral_emperor|10|АСТРАЛЬНЫЙ ИМПЕРАТОР|channel|200/200|КД|VFX|урон 9378; статус героя exhausted (цена); аватар|OK
+ART lt_vital_seal|1|Печать жизненной энергии|seal|14/14|КД|VFX|статус героя vital_seal|OK
+ART lt_crimson_mend|2|Багровое восстановление|seal|18/18|КД|VFX|статус героя crimson_mend; лечение +46|OK
+ART lt_soul_bond|3|Связь душ|seal|26/26|КД|VFX|статус героя soul_bond|OK
+ART lt_living_shadow|4|Ожившая тень|summon|28/28|КД|VFX|урон 131; призыв +1|OK
+ART lt_bone_ward|5|Печать костяного стража|summon|34/34|КД|VFX|статус цели slow; статус героя crimson_fatigue (цена); объект техники|OK
+ART lt_healing_dome|6|Исцеляющий купол|seal|40/40|КД|VFX|статус цели slow; зона; лечение +24|OK
+ART lt_forbidden_exchange|7|Запретный обмен|seal|10/10|КД|VFX|статус героя forbidden_power,exhausted (цена)|OK
+ART lt_flesh_mend|8|Восстановление плоти|seal|54/54|КД|VFX|статус цели slow; рана вылечена|OK
+ART lt_strength_return|9|Печать возвращения сил|seal|66/66|КД|VFX|статус цели slow; статус героя -slow; выносливость +73|OK
+ART lt_great_rebirth|10|ВЕЛИКОЕ ВОЗРОЖДЕНИЕ|seal|130/130|КД|VFX|статус героя rebirth_regen,exhausted (цена); лечение +160|OK
+ART lt_phase_step|1|Фазовый шаг|seal|16/16|КД|VFX|телепорт|OK
+ART lt_space_mark|2|Пространственная метка|seal|10/10|КД|VFX|метка|OK
+ART lt_instant_return|3|Мгновенное возвращение|seal|30/30|КД|VFX|телепорт|OK
+ART lt_distorted_blade|4|Искажённый клинок|slash|28/28|КД|VFX|урон 6000|OK
+ART lt_pocket_shelter|5|Карманное укрытие|seal|30/30|КД|VFX|статус героя stasis,art_pocket|OK
+ART lt_mirror_portal|6|Зеркальный портал|seal|44/44|КД|VFX|объект техники|OK
+ART lt_distance_rift|7|Разрыв дистанции|seal|34/34|КД|VFX|урон 6000; телепорт|OK
+ART lt_ghost_phase|8|Призрачная фаза|seal|40/40|КД|VFX|статус героя ghost_phase|OK
+ART lt_two_worlds_seal|9|Печать двух миров|seal|66/66|КД|VFX|урон 3563|OK
+ART lt_dimension_gate|10|ВРАТА ИЗМЕРЕНИЙ|channel|130/130|КД|VFX|урон 6294; статус героя exhausted (цена); призыв +1|OK
+ART lt_legend_breath|1|Дыхание легенды|roar|14/14|КД|VFX|статус героя legend_breath|OK
+ART lt_elemental_crown|2|Стихийный венец|channel|18/18|КД|VFX|статус героя art_imbue|OK
+ART lt_absolute_rune|3|Руна абсолютной защиты|channel|26/26|КД|VFX|объект техники|OK
+ART lt_sky_beast_wrath|4|Гнев небесного зверя|channel|28/28|КД|VFX|урон 18000; объект техники|OK
+ART lt_thousand_seals|5|Тысяча печатей|channel|34/34|КД|VFX|урон 12000|OK
+ART lt_reflection_lord|6|Владыка отражений|channel|40/40|КД|VFX|призыв +3|OK
+ART lt_astral_awakening|7|Астральное пробуждение|channel|30/21|КД|VFX|статус героя astral_awake|OK
+ART lt_element_schism|8|Великий раскол стихий|channel|110/110|КД|VFX|урон 18000; статус цели burn|OK
+ART lt_titan_last_will|9|Последняя воля титана|slam|0/0|КД|VFX|урон 18000; статус героя exhausted (цена)|OK
+ART lt_true_ascension|10|ИСТИННОЕ ВОСХОЖДЕНИЕ|channel|180/180|КД|VFX|урон 4113; статус героя art_ascend,exhausted (цена)|OK
+CHECK OK   all 100 are listed in the menu  (0)
+CHECK OK   all 100 are assigned to the panel by taps in the menu («НАЗНАЧИТЬ» → cell)  (100)
+CHECK OK   all 100 have a visible HUD button that takes the tap  ([])
+CHECK OK   all 100 spend their mana  ([])
+CHECK OK   all 100 start their cool-down (i.e. really started)  ([])
+CHECK OK   all 100 play an animation on the hero  ([])
+CHECK OK   all 100 produce VFX  ([])
+CHECK OK   all 100 change the world (damage / status / ally / terrain / movement / heal / shield / avatar)  ([])
+CHECK OK   the panel and all 100 learnt arts survive a save / load
+USABLE_DONE pass=48 fail=0

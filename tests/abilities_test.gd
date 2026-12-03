@@ -391,6 +391,11 @@ class H:
 			for z in Game.world.zones.duplicate():
 				if is_instance_valid(z):
 					z.queue_free()
+			# 0.16.1: wild foes wandering in (a golem, a deserter) step between the hero
+			# and the dummies and take the bolt meant for them — the arena is emptied
+			for wa in Game.actors_near(pl.global_position, 45.0):
+				if wa != pl and not wa in dummies and not wa.is_dead and Game.is_enemy(pl, wa):
+					AbilityExec.despawn(wa)
 			spawn_dummies(3, dist)
 			last_dist = dist
 			await wait(0.4)

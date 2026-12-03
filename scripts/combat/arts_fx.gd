@@ -193,11 +193,17 @@ static func _target(a, aim: Vector3, rng: float, cone := 50.0):
 const TARGET_COMPS := {"a_gaze_fire": [16.0, 30.0], "a_prison": [10.0, 45.0], "a_expose": [18.0, 50.0], "a_bind": [12.0, 45.0],
 	"a_suppress": [14.0, 45.0], "a_soul_link": [14.0, 45.0], "a_gap": [14.0, 50.0]}
 
+## The target component of a technique that is ONLY made of target components
+## ({} otherwise). A mixed technique («Владыка четырёх потоков»: wave, blades,
+## prison, lava) still acts without a target, so it is not refused.
 static func target_comp(e: Dictionary) -> Dictionary:
+	var first := {}
 	for f in e.get("fx", []):
-		if TARGET_COMPS.has(str(f.c)):
-			return f
-	return {}
+		if not TARGET_COMPS.has(str(f.c)):
+			return {}
+		if first.is_empty():
+			first = f
+	return first
 
 ## The target a target-only technique would take now (null = none).
 static func pick_target(a, e: Dictionary, aim: Vector3):
@@ -1359,6 +1365,11 @@ class Construct:
 				_end()
 				return
 		var gh: float = Game.world.ground_height(to) if Game.world != null and Game.world.has_method("ground_height") else to.y - 1.0
+		# a beast running along a line (or a construct with no target) follows the
+		# ground down a slope too — it used to keep its starting height and fly over
+		# the heads of the foes standing lower (0.16.1)
+		if straight or target == null or not is_instance_valid(target) or target.is_dead:
+			to.y = lerpf(to.y, gh + 1.2, clampf(6.0 * delta, 0.0, 1.0))
 		to.y = maxf(to.y, gh + 0.9)
 		global_position = to
 		if step.length() > 0.01:

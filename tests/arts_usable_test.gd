@@ -202,6 +202,20 @@ class H:
 		pl.stamina = pl.max_stamina
 		for k in ["exhausted", "silenced", "root", "stasis", "astral_drained", "crimson_fatigue", "art_suppressed", "art_holding", "stun"]:
 			pl.statuses.erase(k)
+		# what an earlier art left on the hero (a regeneration, a bond, a buff) must
+		# not be credited to the next one: every art starts from a clean hero
+		for k in pl.statuses.keys():
+			if k != "invuln":            # the test hero stays invulnerable, as set at the start
+				pl.statuses.erase(k)
+		pl.hp = pl.max_hp
+		pl.shield_hp = 0.0
+		if Hardcore.inst != null:
+			Hardcore.inst.list().clear()
+		var wt = Game.world.weather if Game.world != null else null
+		if wt != null:
+			wt.auto_cycle = false
+			if wt.current != "clear":
+				wt.set_weather("clear", 9999.0)
 		pl.mana_delay_t = 0.0
 		AbilityExec._high_until.clear()
 		ArtsFX.end_avatar(pl, "")
@@ -223,13 +237,76 @@ class H:
 			_fx_root_seen = r
 	## Standing objects a technique puts into the world (walls, portals, mazes,
 	## wards, domes, crowns, constructs, orbs).
-	func art_objects() -> int:
-		var n := 0
+	## The standing objects of arts (walls, portals, mazes, wards, domes, crowns,
+	## constructs, spheres) by instance: a NEW one counts even when an older one
+	## vanishes at the same moment.
+	func art_objects() -> Array:
+		var out: Array = []
 		for ch in Game.world.fx_root.get_children():
 			if ch is ArtsFX.ArtWall or ch is ArtsFX.PortalPair or ch is ArtsFX.Maze or ch is ArtsFX.Ward or ch is ArtsFX.Barrier \
 				or ch is ArtsFX.Crown or ch is ArtsFX.Construct or ch is ArtsFX.Orb:
-				n += 1
-		return n
+				out.append(ch.get_instance_id())
+		return out
+
+	func new_objs(a: Dictionary, b: Dictionary) -> bool:
+		return (b.objs as Array).any(func(x): return not x in (a.objs as Array))
+
+	## Stone walls and prisons left by the previous art would block the line of
+	## sight to the next art's targets: they crumble (the game's own way) first.
+	func clear_art_leftovers() -> void:
+		for st in StoneStructure.live.duplicate():
+			if is_instance_valid(st):
+				st.crumble()
+		# an open mirror portal would carry the next art's targets 30 m away:
+		# it closes the way it does when its time runs out
+		for ch in Game.world.fx_root.get_children():
+			if ch is ArtsFX.PortalPair:
+				ch.life = 0.0
+		# wild foes wandering in (a golem, a deserter) would hit the hero and their
+		# statuses would be credited to the art: the test spot is an empty arena
+		var pl = Game.player
+		for a in Game.actors_near(pl.global_position, 45.0):
+			if a != pl and not a in dummies and not a.is_dead and Game.is_enemy(pl, a):
+				AbilityExec.despawn(a)
+
+	var spawn_pos: Array = []
+	var dmg_log: Array = []
+	func _on_dmg(t, amount: float, src, dtype: String) -> void:
+		if t in dummies and dmg_log.size() < 12:
+			dmg_log.append("%.0f %s from %s" % [amount, dtype, str(src.get("display_name") if src != null and is_instance_valid(src) else "null")])
+	func construct_diag(pl) -> String:
+		var out: Array = ["facing %s" % str(pl.facing.snapped(Vector3.ONE * 0.01)), "dummies at spawn %s" % str(spawn_pos)]
+		for ch in Game.world.fx_root.get_children():
+			if ch is ArtsFX.Construct:
+				out.append("construct pos %s vel %s dist %.1f dead %s" % [str(ch.global_position.snapped(Vector3.ONE * 0.1)), str(ch.vel.snapped(Vector3.ONE * 0.1)), ch.dist, str(ch.dead)])
+		for dm in dummies:
+			if is_instance_valid(dm):
+				out.append("dummy %s hp %.0f" % [str(dm.global_position.snapped(Vector3.ONE * 0.1)), dm.hp])
+		return "; ".join(out)
+
+	## What stands on the line in front of the hero (a construct ends on it).
+	func path_diag(pl) -> String:
+		var sp := Combat.space()
+		if sp == null:
+			return "no space"
+		var from: Vector3 = pl.global_position + pl.facing * 1.5 + Vector3(0, 1.4, 0)
+		var r := sp.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + pl.facing * 10.0, Actor.LAYER_WORLD | Actor.LAYER_DESTRUCT))
+		if r.is_empty():
+			return "clear 10 m; pos %s; %s" % [str(pl.global_position), construct_diag(pl)]
+		return "blocked at %.1f m by %s (%s); pos %s" % [from.distance_to(r.position), str(r.collider.name), r.collider.get_class(), str(pl.global_position)]
+
+	## Why an art showed no effect (printed only for a failure).
+	func diag(pl, e: Dictionary) -> String:
+		var parts: Array = []
+		for dm in dummies:
+			if not is_instance_valid(dm):
+				parts.append("dummy freed")
+				continue
+			var to: Vector3 = dm.global_position - pl.global_position
+			parts.append("d=%.1f dead=%s grid=%s los=%s ang=%.0f" % [to.length(), str(dm.is_dead), str(Game.actors_near(dm.global_position, 1.0).has(dm)),
+				str(Combat.line_of_sight(pl.chest(), dm.chest())), rad_to_deg(pl.facing.angle_to(Vector3(to.x, 0, to.z).normalized()))])
+		var tgt = ArtsFX._target(pl, pl.facing, 12.0, 45.0)
+		return "paused=%s ui=%s dead=%s hp=%.0f/%.0f st=%s target=%s act=%s stones=%d %s" % [str(get_tree().paused), str(Game.ui_is_open()), str(pl.is_dead), pl.hp, pl.max_hp, str(pl.statuses.keys()), str(tgt != null), str(pl.act.get("name", "")), StoneStructure.live.size(), "; ".join(parts)]
 
 	## Hardcore wounds as one number: severity, bleeding and healing progress.
 	func wounds_sig() -> float:
@@ -238,6 +315,13 @@ class H:
 			for x in Hardcore.inst.list():
 				v += float(x.sev) * 100.0 + float(x.bleed) * 10.0 - float(x.get("heal", 0.0))
 		return v
+
+	## Where the hero's newest wound came from (not counted as an art effect).
+	func wound_from() -> String:
+		if Hardcore.inst == null or Hardcore.inst.list().is_empty():
+			return "?"
+		var x: Dictionary = Hardcore.inst.list()[-1]
+		return "%s %s «%s»" % [str(x.get("zone", "")), str(x.get("type", "")), str(x.get("src", x.get("cause", "")))]
 
 	func svfx_sum() -> int:
 		if VFX.mgr() == null:
@@ -252,7 +336,7 @@ class H:
 		for dm in dummies:
 			if is_instance_valid(dm):
 				for k in dm.statuses:
-					st[str(dm.actor_id) + k] = float(dm.statuses[k].get("t", 0.0))
+					st[str(dm.actor_id) + "|" + k] = float(dm.statuses[k].get("t", 0.0))
 		var pl = Game.player
 		var pst := {}
 		for k in pl.statuses:
@@ -260,7 +344,10 @@ class H:
 		return {"hp": dummy_hp(), "st": st, "pst": pst, "summons": AbilityExec.world_summons(), "terrain": StoneStructure.spawned, "pos": pl.global_position,
 			"zones": Game.world.zones.size(), "shield": pl.shield_hp, "php": pl.hp, "fx": fx_count(), "art": int(ArtsFX.stats.runs),
 			"blinks": int(Motion.stats.blinks), "marks": ArtsFX.marks.size(), "stam": pl.stamina, "av": ArtsFX.avatar_of(pl) != null,
-			"spawned": fx_spawned, "svfx": svfx_sum(), "objs": art_objects(), "inj": wounds_sig(), "max_hp": float(pl.max_hp)}
+			"spawned": fx_spawned, "svfx": svfx_sum(), "objs": art_objects(), "inj": wounds_sig(), "max_hp": float(pl.max_hp),
+			"recalled": int(ArtsFX.stats.recalled)}
+
+	const COST_STATUSES := ["exhausted", "crimson_fatigue", "legend_fatigue", "astral_drained"]
 
 	func changed(a: Dictionary, b: Dictionary) -> bool:
 		var new_st := false
@@ -268,6 +355,8 @@ class H:
 			if not a.st.has(k) or float(b.st[k]) > float(a.st[k]) + 0.05:
 				new_st = true
 		for k in b.pst:
+			if k in COST_STATUSES:
+				continue          # the price of an art (exhaustion, fatigue) is not its effect
 			if not a.pst.has(k) or float(b.pst[k]) > float(a.pst[k]) + 0.05:
 				new_st = true
 		for k in a.pst:
@@ -275,9 +364,10 @@ class H:
 				new_st = true
 		# a heal must beat what the body regains by itself (1 % of max hp)
 		var healed: bool = b.php > a.php + maxf(1.0, float(a.max_hp) * 0.01)
-		return b.hp < a.hp - 0.5 or new_st or b.summons != a.summons or b.terrain != a.terrain or b.pos.distance_to(a.pos) > 0.8 \
+		# a summon counts when one APPEARS (one from an earlier art expiring is not this art's work)
+		return b.hp < a.hp - 0.5 or new_st or b.summons > a.summons or b.recalled > a.recalled or b.terrain != a.terrain or b.pos.distance_to(a.pos) > 0.8 \
 			or b.zones != a.zones or b.shield != a.shield or healed or b.blinks != a.blinks or b.marks != a.marks \
-			or b.stam > a.stam + 5.0 or b.av != a.av or b.objs > a.objs or absf(float(b.inj) - float(a.inj)) > 0.01
+			or b.stam > a.stam + 5.0 or b.av != a.av or new_objs(a, b) or float(b.inj) < float(a.inj) - 0.01
 
 	## What changed between two snapshots, in words (for the per-art report line).
 	func what_changed(a: Dictionary, b: Dictionary) -> Array:
@@ -287,7 +377,7 @@ class H:
 		var sts: Array = []
 		for k in b.st:
 			if not a.st.has(k) or float(b.st[k]) > float(a.st[k]) + 0.05:
-				var nm := str(k).lstrip("0123456789")
+				var nm := str(k).get_slice("|", 1)
 				if not nm in sts:
 					sts.append(nm)
 		if not sts.is_empty():
@@ -295,13 +385,15 @@ class H:
 		var psts: Array = []
 		for k in b.pst:
 			if not a.pst.has(k) or float(b.pst[k]) > float(a.pst[k]) + 0.05:
-				psts.append(str(k))
+				psts.append(str(k) + (" (цена)" if k in COST_STATUSES else ""))
 		if a.pst.has("slow") and not b.pst.has("slow"):
 			psts.append("-slow")
 		if not psts.is_empty():
 			out.append("статус героя " + ",".join(psts))
-		if b.summons != a.summons:
-			out.append("призыв %d→%d" % [a.summons, b.summons])
+		if b.summons > a.summons:
+			out.append("призыв +%d" % (b.summons - a.summons))
+		if b.recalled > a.recalled:
+			out.append("призванные отозваны к герою (%d)" % (b.recalled - a.recalled))
 		if b.terrain != a.terrain:
 			out.append("камень/ландшафт")
 		if b.blinks != a.blinks:
@@ -320,10 +412,12 @@ class H:
 			out.append("выносливость +%.0f" % (b.stam - a.stam))
 		if b.av != a.av:
 			out.append("аватар")
-		if b.objs > a.objs:
+		if new_objs(a, b):
 			out.append("объект техники")
-		if absf(float(b.inj) - float(a.inj)) > 0.01:
+		if float(b.inj) < float(a.inj) - 0.01:
 			out.append("рана вылечена")
+		elif float(b.inj) > float(a.inj) + 0.01:
+			out.append("(герой ранен: %s)" % wound_from())
 		return out
 
 	## One HUD use of the art in cell `cell`: tap, then watch the act (animation),
@@ -349,16 +443,34 @@ class H:
 		# flash of a portal) and, with screenshots on, the picture of it
 		var t1: float = minf(AbilityExec.cast_time(pl, e) + 0.35 if mid_at < 0.0 else mid_at, total_wait)
 		mid_at = -1.0
-		await wait(t1)
-		var s_mid := snap()
-		if mid_shot != "" and shots != "":
-			await shot(mid_shot)
-			mid_shot = ""
-		await wait(maxf(0.0, total_wait - t1))
+		# the world is sampled every 0.25 s through the act: a short effect (a 1.5 s
+		# pocket, a flash of a portal) is seen even when the act started late
+		var samples: Array = []
+		var tt := 0.0
+		var shot_done := false
+		while tt < total_wait - 0.01:
+			var step := minf(0.25, total_wait - tt)
+			if not shot_done and tt + step >= t1:
+				step = maxf(0.0, t1 - tt)
+			await wait(step)
+			tt += step
+			samples.append(snap())
+			if not shot_done and tt >= t1 - 0.001:
+				shot_done = true
+				if mid_shot != "" and shots != "":
+					await shot(mid_shot)
+					mid_shot = ""
 		var s1 := snap()
+		var s_mid: Dictionary = samples[samples.size() / 2] if not samples.is_empty() else s1
+		var eff_any := changed(s0, s1)
+		var what_all: Array = what_changed(s0, s1)
+		for sm in samples:
+			if changed(s0, sm):
+				eff_any = true
+			what_all = _merge(what_changed(s0, sm), what_all)
 		return {"tapped": tapped, "anim": anim, "cd": cd_started, "mana_spent": m0 - m1, "cost": AbilityExec.mana_cost(pl, e),
-			"vfx": s1.fx > s0.fx or s1.art > s0.art or s1.spawned > s0.spawned or s1.svfx > s0.svfx, "effect": changed(s0, s1) or changed(s0, s_mid), "s0": s0, "s1": s1, "runs": int(ArtsFX.stats.runs) + int(AbilityExec.stats.casts) > runs0,
-			"what": _merge(what_changed(s0, s_mid), what_changed(s0, s1))}
+			"vfx": s1.fx > s0.fx or s1.art > s0.art or s1.spawned > s0.spawned or s1.svfx > s0.svfx, "effect": eff_any, "s0": s0, "s1": s1, "s_mid": s_mid, "runs": int(ArtsFX.stats.runs) + int(AbilityExec.stats.casts) > runs0,
+			"what": what_all}
 
 	func _merge(a: Array, b: Array) -> Array:
 		var out: Array = b.duplicate()
@@ -373,10 +485,14 @@ class H:
 		return out
 
 	# ============================================================ the run
+	var start_home := Vector3.ZERO
+	var start_dir := Vector3.FORWARD
 	func _run() -> void:
 		await wait(3.0)
 		var w = Game.world
 		var pl = Game.player
+		start_home = pl.global_position       # the town square the test starts on (flat, open)
+		start_dir = pl.facing
 		var d: CharData = pl.data
 		pl.apply_status("invuln", 999999.0)
 		w.director._t = -100000.0
@@ -727,6 +843,11 @@ class H:
 		var only := OS.get_environment("USABLE_ONLY")
 		var arts = null
 		TimeFX.inst.set_base(2.0)
+		# every art is tried from the same spot: rushes, teleports and knock-backs of
+		# the earlier ones would otherwise walk the hero onto a ledge, a roof or a slope
+		var home: Vector3 = start_home
+		if not Events.actor_damaged.is_connected(_on_dmg):
+			Events.actor_damaged.connect(_on_dmg)
 		for n in ids.size():
 			var id: String = ids[n]
 			if only != "" and not id in only.split(","):
@@ -765,16 +886,26 @@ class H:
 				arts = null
 			d.ab_page = CharData.ARTS_PAGE
 			reset_player(pl)
+			Game.world._teleport(pl, home)
+			pl.face_dir(start_dir)
 			if id != "lt_return_seal":
-				for m in AbilityExec.live_summons(pl):
-					AbilityExec.despawn(m)
+				# every summon in the world (the hero's and any other owner's): a stray
+				# ally hitting the new targets would be credited to the next art
+				for k in AbilityExec._summons.keys():
+					for m in (AbilityExec._summons[k] as Array).duplicate():
+						if is_instance_valid(m) and not m.is_dead:
+							AbilityExec.despawn(m)
 			for z in w.zones.duplicate():
 				if is_instance_valid(z):
 					z.queue_free()
+			clear_art_leftovers()
 			var use_ai := str(e.ai.get("use", ""))
 			var melee: bool = (use_ai == "melee" and float(e.ai.get("rng", 6.0)) <= 3.0) or (use_ai == "defend" and float(e.ai.get("rng", 6.0)) <= 6.0)
-			spawn_dummies(3, 2.2 if melee else 6.0)
+			# a melee art with a lunge (reach > 3 m) is tried from inside its reach, as a player would
+			var dist := 2.2 if melee else (minf(4.5, float(e.ai.get("rng", 6.0)) - 1.5) if use_ai == "melee" else 6.0)
+			spawn_dummies(3, dist)
 			await wait(0.15)
+			spawn_pos = dummies.map(func(dm): return dm.global_position.snapped(Vector3.ONE * 0.1) if is_instance_valid(dm) else Vector3.ZERO)
 			if id == "lt_return_seal":
 				var wolf := Spells.summon(pl, "wolf", 1, pl.global_position + pl.facing * -8.0, 20.0)
 				AbilityExec._summons[pl.actor_id] = AbilityExec.live_summons(pl) + wolf
@@ -804,7 +935,10 @@ class H:
 					pl.hp = pl.max_hp
 			await frames(2)
 			pl.combat_t = 0.0          # in a fight, as in real use: no out-of-combat regeneration
+			dmg_log.clear()
 			var r := await hud_use(id, cell)
+			if OS.get_environment("USABLE_DMGLOG") != "" and id in OS.get_environment("USABLE_DMGLOG").split(","):
+				print("DMGLOG %s %s" % [id, str(dmg_log)])
 			if not r.tapped:
 				tapped_bad.append(id)
 			if not r.cd:
@@ -825,8 +959,16 @@ class H:
 				what.append("раскрытие скрытого")
 			print("ART %s|%s|%s|%s|%.0f/%.0f|%s|%s|%s|%s" % [id, str(e.get("pos", n + 1)), str(e.name), r.anim,
 				r.mana_spent, r.cost, "КД" if r.cd else "-", "VFX" if r.vfx else "-", "; ".join(what), "OK" if eff and r.cd and r.vfx and r.anim != "" else "FAIL"])
+			if not eff:
+				print("ART_DIAG %s %s" % [id, diag(pl, e)])
+			if (e.fx as Array).any(func(f): return str(f.c) == "a_construct") and not str(what).contains("урон"):
+				print("ART_PATH %s %s" % [id, path_diag(pl)])
 			if id == "lt_astral_emperor" or str(DBTechniques.use_mode(e)).begins_with("переключаемая"):
 				ArtsFX.end_avatar(pl, "")
+			if id == "lt_dimension_gate":
+				# the gate keeps throwing foes 40 m away for 12 s (timers, no node to
+				# close): the next arts' targets must not walk into it
+				await wait(float((e.fx as Array)[0].get("dur", 12.0)) + 0.5)
 		var total := 100 if only == "" else only.split(",").size()
 		ck("all %d are listed in the menu" % total, listed.size() == total, str(total - listed.size()))
 		ck("all %d are assigned to the panel by taps in the menu («НАЗНАЧИТЬ» → cell)" % total, assigned_ui.size() == total, "%d" % assigned_ui.size())

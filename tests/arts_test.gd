@@ -285,9 +285,16 @@ class H:
 			for z in w.zones.duplicate():
 				if is_instance_valid(z):
 					z.queue_free()
+			# 0.16.1: stone walls / prisons left by the previous technique block the
+			# line of sight to the next one's targets — each starts in a clean place
+			for st in StoneStructure.live.duplicate():
+				if is_instance_valid(st):
+					st.crumble()
 			var melee: bool = str(e.ai.get("use", "")) == "melee" and float(e.ai.get("rng", 6.0)) <= 3.0
 			spawn_dummies(3, 2.2 if melee else 6.0)
 			await wait(0.15)
+			await get_tree().physics_frame
+			await get_tree().physics_frame
 			if id == "lt_return_seal":
 				var wolf := Spells.summon(pl, "wolf", 1, pl.global_position + pl.facing * -8.0, 20.0)
 				AbilityExec._summons[pl.actor_id] = AbilityExec.live_summons(pl) + wolf
