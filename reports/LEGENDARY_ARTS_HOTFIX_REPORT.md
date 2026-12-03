@@ -315,7 +315,49 @@
 
 **Регрессия остальных наборов** (headless, по 2 параллельно, затем одиночные перепрогоны упавших):
 
-REGRESSION_TABLE
+| Набор | По 2 параллельно | Примечание |
+|---|---|---|
+| `arts_usable_test` (новый, путь касаниями + все 100) | 48/48, техник 100/100 |  |
+| `arts_test` | 56/57 | Одиночно 57/57. Под нагрузкой не уложилась по времени проверка «NPC сам применяет технику»: все его техники были на КД |
+| `abilities_test` | 54/54 |  |
+| `dash_test` | 24/24 |  |
+| `power_demo_test` | 39/39 |  |
+| `hardcore_test` | 42/42 |  |
+| `controls_test` | 28/28 |  |
+| `ammo_mana_test` | 62/62 |  |
+| `interaction_test` | 73/73 |  |
+| `rivals_test` | 47/47 |  |
+| `rival_demos_test` | 30/33 | Одиночно 32/33. Остаётся «…and returns to the hero»: падает и на 0.16.0 (см. раздел 7). Две проверки протеза падают только под нагрузкой |
+| `assets_test` | 9/9 |  |
+| `items_test` | 30/30 |  |
+| `tech_knowledge_test` | 60/60 |  |
+| `magic_schools_test` | 70/72 | Одиночно 72/72. NPC-некромант нестабилен и на 0.16.0 |
+| `beasts_test` | 91/91 |  |
+| `combat_feel_test` | 29/29 |  |
+| `civic_test` | 17/17 |  |
+| `time_shield_test` | 45/45 |  |
+| `housing_test` | 36/36 |  |
+| `clash_test` | 16/16 |  |
+| `resonance_test` | 33/33 |  |
+| `echoes_test` | 12/12 |  |
+| `exploration_test` | 30/30 |  |
+| `black_stone_demo_test` | 48/48 |  |
+| `black_storm_test` | 24/24 |  |
+| `demo_day_test` | 40/40 |  |
+| `events_test` | 38/38 |  |
+| `city_life_test` | 30/30 |  |
+| `lod_test` | 12/12 |  |
+| `dcq_test` | 9/9 |  |
+| `world_logic_test` | 0 ошибок |  |
+| `encounters_test` | 25/25 |  |
+| `logic_test` | 68/68 | Сообщение «Parse JSON failed» в журнале — от проверки испорченного сохранения, так и задумано |
+| `dungeons_all_test` | 29/29 |  |
+
+Итог: 35 наборов, `SCRIPT ERROR` нет ни в одном. Компиляция: `tools/check.sh` → `LOAD_ALL_DONE files=171 bad=0`.
+
+- 32 набора прошли полностью и под параллельной нагрузкой.
+- 3 набора упали под нагрузкой и перезапущены поодиночке: arts_test 57/57, magic_schools 72/72, rival_demos 32/33.
+- Единственное оставшееся падение — проверка `rival_demos`, которая падает и на 0.16.0. Хотфикс её не затрагивает.
 
 
 ## 6. Скриншоты (настоящий процесс, Xvfb + OpenGL)
