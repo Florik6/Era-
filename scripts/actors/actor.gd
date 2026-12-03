@@ -1167,8 +1167,15 @@ func apply_status(id: String, dur: float, params: Dictionary = {}) -> void:
 		return
 	if id in ["stun", "freeze"] and statuses.has("unstoppable"):
 		return
-	if kind == "boss" and id in ["stun", "freeze", "fear", "stasis"]:
-		dur *= 0.35
+	if kind == "boss" and id in ["stun", "freeze", "fear", "stasis", "knockdown"]:
+		# poise, diminishing returns and no stun-lock (BossMind.cc_filter)
+		var bm = get("mind")
+		if bm != null:
+			dur = bm.cc_filter(id, dur)
+			if dur <= 0.0:
+				return
+		else:
+			dur *= 0.35
 	if id == "silenced" and kind == "boss":
 		return          # bosses are never fully silenced (spells only slow them)
 	if kind == "boss" and id in ["timeslow", "stasis"] and get("def") is Dictionary and get("def").get("time_immune", false):

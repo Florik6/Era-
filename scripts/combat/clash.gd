@@ -142,7 +142,10 @@ static func _resolve(a, sa: float, b, sb: float) -> bool:
 
 static func _stagger(x, dur: float) -> void:
 	if x.kind == "boss":
-		x.statuses["stun"] = {"t": dur * 0.5}
+		if x.get("mind") != null:
+			x.apply_status("stun", dur)     # through the boss's poise / DR filter
+		else:
+			x.statuses["stun"] = {"t": dur * 0.5}
 	else:
 		x.apply_status("stun", dur)
 
@@ -170,8 +173,13 @@ static func boss_perfect_parry(def, boss) -> void:
 	boss_parries += 1
 	boss.act = {}
 	boss.set_meta("clash_cancel_until", Time.get_ticks_msec() / 1000.0 + 0.5)
-	boss.statuses["stun"] = {"t": 1.6}           # bypasses the usual boss stun reduction
-	boss.statuses["vulnerable"] = {"t": 3.5}
+	if boss.get("mind") != null:
+		# a heavy blow into poise: a stagger when the boss is worn down,
+		# otherwise an opening — never an unconditional stun-lock
+		boss.mind.on_perfect_parried()
+	else:
+		boss.statuses["stun"] = {"t": 1.6}
+		boss.statuses["vulnerable"] = {"t": 3.5}
 	var away: Vector3 = boss.global_position - def.global_position
 	away.y = 0
 	boss.knockback = away.normalized() * 6.0 if away.length() > 0.01 else Vector3.ZERO

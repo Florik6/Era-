@@ -433,7 +433,8 @@ func spawn_boss(id: String, pos: Vector3, lvl: int = -1, times_escaped: int = 0)
 		lvl = clampi(maxi(level_near_player(1), r.x + d.get("lvl", 6)), r.x, r.y + 4)
 	var b := Boss.new()
 	b.times_escaped = times_escaped
-	b.setup_boss(id, lvl + times_escaped * 3)
+	# a returning boss trained (+2 levels per return); no flat ×HP buff
+	b.setup_boss(id, lvl + times_escaped * 2)
 	if times_escaped > 0:
 		b.display_name = d.name + " (Вернувшийся)"
 		var extra := ["volley", "strikes", "nova", "summon", "blink"]

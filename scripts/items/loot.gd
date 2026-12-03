@@ -26,6 +26,8 @@ func _scatter(center: Vector3) -> Vector3:
 	return center + Vector3(cos(a), 0, sin(a)) * randf_range(0.6, 1.8)
 
 func drop_for(victim: Actor, killer) -> void:
+	if victim.has_meta("no_loot"):
+		return          # boss constructs (rune pylons, ritual stones) carry nothing
 	var era := Profile.current_era
 	var lvl: int = victim.level
 	var luck := 0.0

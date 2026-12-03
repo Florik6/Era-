@@ -44,6 +44,7 @@ var flash_strength := 0.8       # 0..1 brightness of flashes
 var no_flicker := false         # no rapid flashing (lightning, strobes): soft single flashes
 var weather_density := 1.0      # 0..1 rain/snow particle density
 var echoes := true              # Historical Echoes on/off
+var boss_difficulty := "normal"   # НАСТРОЙКИ → БОЙ → СЛОЖНОСТЬ БОССОВ: normal | hard | legendary | nightmare (BossBalance.DIFF)
 const VIS_KEYS := ["magic_quality", "particles_q", "shadows_q", "lighting_q", "camera_mode", "camera_shake",
 	"flash_strength", "no_flicker", "weather_density", "echoes"]
 
@@ -80,6 +81,9 @@ func load_settings() -> void:
 	auto_reload = cf.get_value("ctrl", "auto_reload", auto_reload)
 	auto_pickup = cf.get_value("ctrl", "auto_pickup", auto_pickup)
 	vibration = cf.get_value("ctrl", "vibration", vibration)
+	boss_difficulty = str(cf.get_value("combat", "boss_difficulty", boss_difficulty))
+	if not boss_difficulty in ["normal", "hard", "legendary", "nightmare"]:
+		boss_difficulty = "normal"
 	ui_opacity = cf.get_value("ctrl", "ui_opacity", ui_opacity)
 	joy_sensitivity = cf.get_value("ctrl", "joy_sensitivity", joy_sensitivity)
 	joy_deadzone = cf.get_value("ctrl", "joy_deadzone", joy_deadzone)
@@ -111,6 +115,7 @@ func save_settings() -> void:
 	cf.set_value("ctrl", "auto_reload", auto_reload)
 	cf.set_value("ctrl", "auto_pickup", auto_pickup)
 	cf.set_value("ctrl", "vibration", vibration)
+	cf.set_value("combat", "boss_difficulty", boss_difficulty)
 	cf.set_value("ctrl", "ui_opacity", ui_opacity)
 	cf.set_value("ctrl", "joy_sensitivity", joy_sensitivity)
 	cf.set_value("ctrl", "joy_deadzone", joy_deadzone)

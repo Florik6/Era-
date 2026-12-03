@@ -359,6 +359,10 @@ static func summon(owner_a: Actor, enemy_id: String, count: int, pos: Vector3, l
 		var m = Game.world.spawner.spawn_enemy(enemy_id, p, maxi(1, owner_a.level))
 		if m:
 			m.team = "summon"
+			if owner_a.team == "boss":
+				# a boss's own servants fight on its side (and count as its adds)
+				m.team = "boss"
+				m.set_meta("boss_add", owner_a.get_instance_id())
 			m.owner_actor = owner_a
 			m.summon_time = life
 			m.faction_id = owner_a.faction_id

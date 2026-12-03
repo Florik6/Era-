@@ -103,6 +103,12 @@ func on_hit(a, dealt: float, info: Dictionary, src, from_dir: Vector3) -> void:
 		stats.scratches += 1
 		return
 	var sev := 1 if score < 0.8 else (2 if score < 1.6 else 3)
+	if src != null and is_instance_valid(src) and src is Boss:
+		# a boss blow injures from its real hit data (zone, element) but never
+		# guarantees a lethal wound: severe only from a heavy, telegraphed blow
+		# that took ≥ 30 % of the health — and every wound stays treatable
+		sev = mini(sev, 3 if (info.get("heavy", false) and dealt >= a.max_hp * 0.3) else 2)
+		stats["boss_injuries"] = int(stats.get("boss_injuries", 0)) + 1
 	var type := _type_for(dtype, info, src, zone, score)
 	add_injury(zone, type, sev, _src_name(src))
 

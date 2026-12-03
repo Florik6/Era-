@@ -142,6 +142,7 @@ func _activate() -> void:
 			var m = Game.world.spawner.spawn_enemy(spec.enemy, p, maxi(1, b.level - 2))
 			if m:
 				m.team = "boss"
+				m.set_meta("boss_add", b.get_instance_id())
 				m.summon_time = spec.dur + 4.0      # guardians never outlive the shield for long
 				m.owner_actor = b
 				guardians.append(m)
@@ -185,6 +186,8 @@ func _end(broken: bool) -> void:
 		stats.broken += 1
 		# exposed: a short window of extra damage, the boss keeps fighting
 		b.apply_status("exposed", 3.0, {"mods": {"taken_pct": 0.3}})
+		if b.get("mind") != null:
+			b.mind.on_shield_broken()
 		Events.notify.emit("Щит разрушен! %s уязвим" % b.display_name, Color(1.0, 0.85, 0.4))
 		Audio.play_sfx("ice_shatter", b.global_position)
 		_to_state(BROKEN, 3.0)

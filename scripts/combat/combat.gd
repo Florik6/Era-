@@ -68,6 +68,25 @@ static func school_status(school: String, power: float) -> Dictionary:
 	return {}
 
 ## Final damage computation and application. Returns dealt damage.
+## BOSSES UNLEASHED §6/§19: every blow of a boss fight — the boss's own
+## strikes, its Legendary Arts, its servants' shots — is measured against the
+## health of a hero of that level BEFORE armour and resistances: a light
+## blow at most 16 %, a telegraphed heavy one at most 35 %, a servant's hit
+## at most 7 %. Armour and resistance still count after that, so a tank stays
+## a tank. No boss attack is an unannounced one-shot.
+static func boss_blow_cap(att, tgt, info: Dictionary, amt: float) -> float:
+	if att == null or not is_instance_valid(att) or tgt.team == "boss":
+		return amt
+	var lv: float = float(att.level)
+	var share := 0.0
+	if att.kind == "boss":
+		share = 0.35 if info.get("heavy", false) else 0.16
+	elif att.has_meta("boss_add") or (att.get("owner_actor") != null and is_instance_valid(att.owner_actor) and att.owner_actor.kind == "boss"):
+		share = 0.07
+	else:
+		return amt
+	return minf(amt, BossBalance.ref_hero_hp(lv) * share)
+
 static func deal(att, tgt, info: Dictionary) -> float:
 	if tgt == null or not is_instance_valid(tgt) or tgt.is_dead:
 		return 0.0
@@ -128,6 +147,7 @@ static func deal(att, tgt, info: Dictionary) -> float:
 			amt *= mods.get("enemy_dmg", 1.0)
 		if info.get("school", "") != "":
 			amt *= mods.get("spell", 1.0)
+	amt = boss_blow_cap(att, tgt, info, amt)
 	if tgt.statuses.has("curse"):
 		amt *= 1.25
 	if tgt.statuses.has("vulnerable"):

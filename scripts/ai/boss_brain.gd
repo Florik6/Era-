@@ -33,15 +33,21 @@ func tick(delta: float) -> void:
 	global_cd -= delta
 	if spin_t > 0.0:
 		spin_t -= delta
+	var mind = b.mind
+	if mind != null:
+		mind.tick(delta)
 	if not b.can_act():
 		b.move_input = Vector3.ZERO
 		return
 	think_t -= delta
 	if think_t <= 0.0:
-		think_t = 0.3
+		think_t = mind.think_interval() if mind != null else 0.3
 		_pick_target()
 		_check_phase()
-	if target == null:
+		if mind != null and target != null:
+			mind.think()
+	if target == null or not is_instance_valid(target):
+		target = null
 		var home: Vector3 = b.arena_center - b.global_position
 		home.y = 0
 		b.move_input = home.normalized() * 0.5 if home.length() > 3.0 else Vector3.ZERO
@@ -55,16 +61,14 @@ func tick(delta: float) -> void:
 	to.y = 0
 	var d := to.length()
 	var dir = to.normalized() if d > 0.01 else b.facing
-	b.face_dir(dir)
+	if b.act.is_empty():
+		b.face_dir(dir)
+	if mind != null and mind.drive(delta, d, dir):
+		return
 	if global_cd <= 0.0 and _try_ability(d, dir):
 		return
 	var reach: float = b.natural_range + 0.6
-	if b.def.get("caster", false) and d < 6.0 and randf() < 0.7:
-		# a mage repositions: steps back and to the side instead of trading blows
-		b.move_input = (-dir + dir.cross(Vector3.UP) * (1.0 if int(Time.get_ticks_msec() / 2500) % 2 == 0 else -1.0) * 0.7).normalized()
-		if d <= reach and randf() < 0.3:
-			_melee(dir)
-	elif d > reach:
+	if d > reach:
 		b.move_input = dir * (1.25 if b.statuses.has("enrage") else 1.0)
 	else:
 		b.move_input = Vector3.ZERO
@@ -124,8 +128,8 @@ func _enter_phase(i: int) -> void:
 	Events.boss_phase.emit(b, i)
 	Audio.play_sfx("boss_phase", b.global_position)
 	Audio.play_sfx("boss_roar", b.global_position)
-	b.start_action("skill", 1.4, 0.95, {"anim": "roar"})
-	b.apply_status("invuln", 1.4)
+	b.start_action("skill", 1.2, 0.95, {"anim": "roar"})
+	b.apply_status("invuln", 1.0)       # the transition beat only — no long immunity
 	VFX.ring(b.global_position, 8.0, Color(1.0, 0.3, 0.2), 0.8)
 	MagicFX.phase_burst(b.global_position, Combat.element_color(b.natural_dtype) if b.natural_dtype in ["fire", "ice", "lightning", "dark", "time", "energy"] else Color(1.0, 0.35, 0.2), clampf(float(b.def.get("scale", 1.5)), 1.0, 2.5))
 	VFX.shake(0.5)
@@ -189,6 +193,8 @@ func _enter_phase(i: int) -> void:
 	# the shield follows its own state machine (ends now, cool-down kept)
 	if b.shield != null:
 		b.shield.on_phase()
+	if b.mind != null:
+		b.mind.on_phase(i, ph)
 
 func _available() -> Array:
 	var ph: Dictionary = b.def.phases[b.phase]
@@ -222,6 +228,9 @@ func _score(typ: String, spec: Dictionary, d: float) -> float:
 		"slam", "nova", "quake":
 			return 0.75 if d < float(spec.get("radius", 5.0)) + 0.5 else 0.15
 		"blink":
+			# a keeper-of-distance blinks to escape a melee hero, not at random
+			if b.get("mind") != null and bool(b.mind.A.get("keep_away", false)):
+				return 0.85 if d < 4.0 else 0.0
 			return 0.85 if d < 4.0 else 0.2
 		"fan", "volley", "beam", "missiles", "strikes", "hook":
 			return 0.65 if d > 4.5 else 0.3
@@ -254,17 +263,28 @@ func _try_ability(d: float, dir: Vector3) -> bool:
 	var av := _available()
 	if av.is_empty():
 		return false
-	av.shuffle()
-	av.sort_custom(func(x, y):
-		var sx := _score(str(b.def.abilities.get(x, {}).get("type", "")), b.def.abilities.get(x, {}), d) + randf() * 0.25
-		var sy := _score(str(b.def.abilities.get(y, {}).get("type", "")), b.def.abilities.get(y, {}), d) + randf() * 0.25
-		return sx > sy)
+	# every candidate is scored ONCE (situation × the mind's tactics, habits,
+	# chain and mana) and ranked — a consistent order, no dice in the sort
+	var ranked: Array = []
 	for ab in av:
-		if _score(str(b.def.abilities.get(ab, {}).get("type", "")), b.def.abilities.get(ab, {}), d) <= 0.0:
-			continue
 		var spec: Dictionary = b.def.abilities.get(ab, {})
 		if spec.is_empty():
 			continue
+		var typ := str(spec.get("type", ""))
+		var s := _score(typ, spec, d)
+		if s <= 0.0:
+			continue
+		if b.mind != null:
+			s *= b.mind.ability_weight(typ, spec, d)
+			if s <= 0.0:
+				continue
+		ranked.append([s + randf() * 0.15, ab])
+	ranked.sort_custom(func(x, y): return float(x[0]) > float(y[0]))
+	for e in ranked:
+		if float(e[0]) < 0.25:
+			break
+		var ab: String = e[1]
+		var spec: Dictionary = b.def.abilities.get(ab, {})
 		var typ: String = spec.type
 		if typ in ["cleave", "spin"] and d > 6.0:
 			continue
@@ -275,12 +295,21 @@ func _try_ability(d: float, dir: Vector3) -> bool:
 			continue
 		ability_cd[ab] = spec.get("cd", 6.0) * (0.75 if b.statuses.has("enrage") else 1.0)
 		global_cd = 1.2 if b.statuses.has("enrage") else 1.8
+		if b.mind != null:
+			global_cd = b.mind.on_ability(typ)
 		_do(typ, spec, dir)
 		return true
 	return false
 
-func _dmg(spec: Dictionary) -> Dictionary:
-	return {"amount": b.base_dmg * spec.get("dmg", 1.0), "dtype": spec.get("dtype", b.natural_dtype), "src": b, "melee": false, "knock": 4.0}
+## A boss blow: base (≈ 9 % of a same-level hero's HP) × the ability's
+## multiplier × k (a share for volleys and multi-tick moves) × phase / ritual.
+func _dmg(spec: Dictionary, k := 1.0) -> Dictionary:
+	var m := 1.0
+	if b.mind != null:
+		m = b.mind.phase_dmg * (1.15 if b.mind.empowered else 1.0)
+	var big: bool = float(spec.get("dmg", 1.0)) * k >= 1.5
+	return {"amount": b.base_dmg * float(spec.get("dmg", 1.0)) * k * m, "dtype": spec.get("dtype", b.natural_dtype), "src": b, "melee": false,
+		"knock": 4.0, "boss": true, "heavy": big}
 
 func _later(t: float, cb: Callable) -> void:
 	b.get_tree().create_timer(t, false).timeout.connect(func():
@@ -303,13 +332,13 @@ func _do(typ: String, spec: Dictionary, dir: Vector3) -> void:
 			var r: float = spec.get("radius", 4.5)
 			var arc: float = spec.get("arc", 120.0)
 			VFX.telegraph(b.global_position, r, 0.7, Color(1, 0.2, 0.1), "cone", dir, arc)
-			b.start_action("skill", 1.0, 0.75, {"anim": "slash", "heavy": true})
+			b.start_action("skill", 1.0, 0.75, {"anim": "slash", "heavy": true, "track": true})
 			_cast(0.9)
-			var f: Vector3 = dir
 			_later(0.7, func():
 				# stopped by a clash or a perfect parry in the meantime
 				if float(b.get_meta("clash_cancel_until", 0.0)) > Time.get_ticks_msec() / 1000.0 or b.statuses.has("stun"):
 					return
+				var f: Vector3 = b.facing       # it turned with the hero while winding up
 				for a in Game.actors_near(b.global_position, r + 1.0):
 					if a.is_dead or not Game.is_enemy(b, a):
 						continue
@@ -362,7 +391,7 @@ func _do(typ: String, spec: Dictionary, dir: Vector3) -> void:
 				for i in n:
 					var a2: float = deg_to_rad(-40.0 + 80.0 * i / maxf(1.0, n - 1))
 					var kind := "magic" if spec.get("dtype", "") in ["fire", "ice", "dark", "time", "lightning"] else "bullet"
-					Projectile.spawn(b, b.chest() + dir * 1.2, dir.rotated(Vector3.UP, a2) * (20.0 if kind == "magic" else 40.0), _dmg(spec), kind, {"range": 26.0, "color": col, "splash": 1.5 if kind == "magic" else 0.0})
+					Projectile.spawn(b, b.chest() + dir * 1.2, dir.rotated(Vector3.UP, a2) * (20.0 if kind == "magic" else 40.0), _dmg(spec, BossBalance.per_projectile(n)), kind, {"range": 26.0, "color": col, "splash": 1.5 if kind == "magic" else 0.0})
 				Audio.play_sfx("fire_cast" if spec.get("dtype", "") == "fire" else "gun_rifle", b.global_position))
 		"volley", "strikes":
 			var n2: int = spec.get("count", 5)
@@ -381,7 +410,7 @@ func _do(typ: String, spec: Dictionary, dir: Vector3) -> void:
 					else:
 						VFX.explosion(pt, 2.4, col)
 						Audio.play_sfx("explosion", pt, -6.0)
-					Combat.aoe(b, pt, 2.4, _dmg(spec), false))
+					Combat.aoe(b, pt, 2.4, _dmg(spec, 0.8), false))
 		"shield":
 			if b.shield != null and b.shield.start(spec):
 				_cast(float(spec.get("charge", 1.5)))
@@ -395,9 +424,12 @@ func _do(typ: String, spec: Dictionary, dir: Vector3) -> void:
 			if Game.world and Game.world.get("spawner"):
 				for i in cnt:
 					var p2: Vector3 = b.global_position + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
+					if _adds_alive() + adds.size() >= 4:
+						break
 					var m = Game.world.spawner.spawn_enemy(eid, p2, maxi(1, b.level - 1))
 					if m:
 						m.team = "boss"
+						m.set_meta("boss_add", b.get_instance_id())
 						adds.append(m)
 						MagicFX.summon_puff(p2 + Vector3(0, 1, 0), col)
 		"beam":
@@ -418,6 +450,17 @@ func _do(typ: String, spec: Dictionary, dir: Vector3) -> void:
 						Combat.deal(b, a, _dmg(spec)))
 		"blink":
 			var dest: Vector3 = tpos + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
+			if b.get("mind") != null and bool(b.mind.A.get("keep_away", false)):
+				# away from the hero to the middle of its fighting band, then a
+				# visible recovery: the blink buys distance, not a free volley
+				var away: Vector3 = b.global_position - tpos
+				away.y = 0.0
+				if away.length() < 0.3:
+					away = -b.facing
+				var band: Vector2 = b.mind.A.range
+				var ang := randf_range(-0.6, 0.6)
+				dest = tpos + away.normalized().rotated(Vector3.UP, ang) * ((band.x + band.y) * 0.5)
+				b.mind.after_blink()
 			if Game.world:
 				dest.y = Game.world.ground_height(dest) + 0.1
 			if not Motion.innate_teleport(b):
@@ -466,7 +509,7 @@ func _do(typ: String, spec: Dictionary, dir: Vector3) -> void:
 				_later(0.4 * i, func():
 					VFX.slash(b.global_position + Vector3(0, 1.0, 0), b.facing.rotated(Vector3.UP, 1.3 * i), r3, 360.0, "spin", Color(1, 0.7, 0.5))
 					VFX.shock(b.global_position, r3, Color(1, 0.6, 0.4, 0.6), 0.25)
-					Combat.aoe(b, b.global_position, r3, _dmg(spec), false)
+					Combat.aoe(b, b.global_position, r3, _dmg(spec, 0.45), false)
 					Audio.play_sfx("swing_heavy", b.global_position, -4.0))
 		"quake":
 			b.start_action("skill", 1.2, 0.5, {"anim": "slam"})
@@ -477,14 +520,14 @@ func _do(typ: String, spec: Dictionary, dir: Vector3) -> void:
 				VFX.telegraph(pq, 2.6, 0.7 + i * 0.2, Color(1, 0.3, 0.1))
 				_later(0.7 + i * 0.2, func():
 					VFX.explosion(pq, 2.6, Color(0.7, 0.55, 0.4))
-					Combat.aoe(b, pq, 2.6, _dmg(spec), false))
+					Combat.aoe(b, pq, 2.6, _dmg(spec, 0.8), false))
 		"missiles":
 			var n3: int = spec.get("count", 4)
 			b.start_action("skill", 0.8, 0.4, {"anim": "cast"})
 			for i in n3:
 				_later(0.15 * i, func():
 					var d3: Vector3 = dir.rotated(Vector3.UP, randf_range(-1.2, 1.2))
-					Projectile.spawn(b, b.chest() + Vector3(0, 1.0, 0), d3 * 14.0 + Vector3(0, 3, 0), _dmg(spec), "magic", {"range": 30.0, "homing": 1.2, "splash": 2.0, "color": col}))
+					Projectile.spawn(b, b.chest() + Vector3(0, 1.0, 0), d3 * 14.0 + Vector3(0, 3, 0), _dmg(spec, BossBalance.per_projectile(n3)), "magic", {"range": 30.0, "homing": 1.2, "splash": 2.0, "color": col}))
 			Audio.play_sfx("plasma", b.global_position)
 		"mines":
 			var n4: int = spec.get("count", 6)
@@ -492,7 +535,7 @@ func _do(typ: String, spec: Dictionary, dir: Vector3) -> void:
 				var pm: Vector3 = b.global_position + Vector3(randf_range(-9, 9), 0, randf_range(-9, 9))
 				if Game.world:
 					pm.y = Game.world.ground_height(pm)
-				Zone.create("mine", b, pm, 1.2, 20.0, _dmg(spec))
+				Zone.create("mine", b, pm, 1.2, 20.0, _dmg(spec, 0.7))
 			Audio.play_sfx("reload", b.global_position)
 		_:
 			BossMoves.run(self, typ, spec, dir)
@@ -503,6 +546,8 @@ func _escape() -> void:
 	b.times_escaped += 1
 	if Rivals.inst != null:
 		var r := Rivals.track(b, "boss")
+		if not r.is_empty() and b.mind != null:
+			r["habits"] = b.mind.export_habits()      # it will remember how the hero fights
 		if not r.is_empty() and bool(r.can_retreat):
 			Rivals.inst.begin_retreat(b, r)
 			return
@@ -541,32 +586,44 @@ func _boss_beam(s: Vector3, e: Vector3, col: Color) -> void:
 
 
 ## Arena reacts to the phase: hazards in the boss's element around the arena.
+## Every hazard is announced on the ground first (1.2 s), their number is
+## capped, and a 100° sector toward the hero always stays free — there is
+## always a safe path (§12).
 func _arena_shift(i: int) -> void:
 	var center: Vector3 = b.arena_center if b.get("arena_center") != null and b.arena_center != Vector3.ZERO else b.global_position
 	var dt: String = String(b.natural_dtype)
-	var n := 3 + i * 2
-	for k in n:
-		var a := TAU * k / n + randf() * 0.4
-		var p: Vector3 = center + Vector3(cos(a), 0, sin(a)) * randf_range(6.0, 11.0)
-		match dt:
-			"fire":
-				Zone.create("fire", b, p, 1.4, 8.0, {"amount": 6.0 + b.level, "dtype": "fire", "status": {"burn": 4.0}})
-			"ice":
-				MagicFX.ice_spikes(p, 1.6, 4)
-				Zone.create("blizzard", b, p, 1.6, 6.0, {"amount": 4.0 + b.level, "dtype": "ice", "status": {"slow": 0.5}})
-			"lightning", "energy":
-				var pp := p
-				b.get_tree().create_timer(0.4 * k, false).timeout.connect(func():
-					if is_instance_valid(b) and not b.is_dead:
-						VFX.telegraph(pp, 2.0, 0.8, Color(0.7, 0.8, 1.0))
-						b.get_tree().create_timer(0.8, false).timeout.connect(func():
-							MagicFX.sky_strike(pp, Color(0.8, 0.85, 1.0), 2.0)
-							Combat.aoe(b if is_instance_valid(b) else null, pp, 2.0, {"amount": 10.0 + b.level * 1.5, "dtype": "lightning"})))
-			"dark", "time":
-				Zone.create("timeslow" if dt == "time" else "dark", b, p, 1.8, 7.0, {"amount": 5.0 + b.level, "dtype": "dark"}, {"hostile_all": false})
-			_:
-				VFX.decal(p, "crack", 3.0, 25.0, randf() * TAU)
-				VFX.ground_impact(p, 2.0)
+	var n := mini(3 + i * 2, 7)
+	var safe_a := 0.0
+	if target != null and is_instance_valid(target):
+		var tv: Vector3 = target.global_position - center
+		safe_a = atan2(tv.z, tv.x)
+	var placed := 0
+	for k in n * 2:
+		if placed >= n:
+			break
+		var a := safe_a + deg_to_rad(50.0) + (TAU - deg_to_rad(100.0)) * (float(placed) + randf() * 0.6) / float(n)
+		var p: Vector3 = MagicFX.ground_point(center + Vector3(cos(a), 0, sin(a)) * randf_range(6.0, 11.0))
+		placed += 1
+		var col := Combat.element_color(dt) if dt in ["fire", "ice", "lightning", "dark", "time", "energy"] else Color(1.0, 0.5, 0.2)
+		VFX.telegraph(p, 1.8, 1.2, col)
+		var pp := p
+		_later(1.2, func(): _hazard(pp, dt))
+
+func _hazard(p: Vector3, dt: String) -> void:
+	match dt:
+		"fire":
+			Zone.create("fire", b, p, 1.4, 8.0, {"amount": 6.0 + b.level, "dtype": "fire", "status": {"burn": 4.0}})
+		"ice":
+			MagicFX.ice_spikes(p, 1.6, 4)
+			Zone.create("blizzard", b, p, 1.6, 6.0, {"amount": 4.0 + b.level, "dtype": "ice", "status": {"slow": 0.5}})
+		"lightning", "energy":
+			MagicFX.sky_strike(p, Color(0.8, 0.85, 1.0), 2.0)
+			Combat.aoe(b, p, 2.0, {"amount": 10.0 + b.level * 1.5, "dtype": "lightning"})
+		"dark", "time":
+			Zone.create("timeslow" if dt == "time" else "dark", b, p, 1.8, 7.0, {"amount": 5.0 + b.level, "dtype": "dark"}, {"hostile_all": false})
+		_:
+			VFX.decal(p, "crack", 3.0, 25.0, randf() * TAU)
+			VFX.ground_impact(p, 2.0)
 
 ## Persistent rage aura: embers swirling around the boss.
 func _rage_aura() -> void:

@@ -66,6 +66,11 @@ func build() -> void:
 		Settings.sfx_vol = v
 		Settings.apply()
 		Audio.play_sfx("ui_click"), true))
+	vb.add_child(_header("Бой"))
+	var bd_ids := ["normal", "hard", "legendary", "nightmare"]
+	vb.add_child(_choice("Сложность боссов", ["Обычный", "Сложный", "Легендарный", "Кошмар"], maxi(0, bd_ids.find(Settings.boss_difficulty)), func(i):
+		Settings.boss_difficulty = bd_ids[clampi(i, 0, 3)]))
+	vb.add_child(UITheme.wrap_label("Меняет поведение боссов: скорость реакции, частоту парирования, адаптацию к вашей тактике, длину комбинаций и окна восстановления. Здоровье и урон меняются умеренно. Хардкор (травмы) настраивается отдельно и совместим с любым уровнем. Новый уровень действует на боссов, появившихся после изменения.", 15))
 	vb.add_child(_header("Управление"))
 	var ed_row := HBoxContainer.new()
 	ed_row.add_theme_constant_override("separation", 10)

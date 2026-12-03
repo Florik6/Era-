@@ -42,6 +42,7 @@ func setup(l: Dictionary) -> void:
 		"wraith": _build_wraith(b, col)
 		"blob": _build_blob(b, col)
 		"mimic": _build_mimic(b, col)
+		"obelisk": _build_obelisk(b, col, l.get("glow", Color(0.5, 0.8, 1.0)))
 	scale = Vector3.ONE * l.get("scale", 1.0)
 
 func _build_wolf(b: Node3D, col: Color) -> void:
@@ -151,6 +152,22 @@ func _build_mimic(b: Node3D, col: Color) -> void:
 		lm.visible = false
 		j["legm%d" % k] = lm
 
+## A boss construct (rune pylon / ritual stone): a carved pillar with
+## glowing runes and a floating crystal — big and readable from afar.
+func _build_obelisk(b: Node3D, _col: Color, glow: Color) -> void:
+	var torso := MeshLib.pivot(b, Vector3.ZERO, "torso")
+	j.torso = torso
+	MeshLib.part(torso, MeshLib.box(Vector3(1.1, 0.3, 1.1)), body_mat, Vector3(0, 0.15, 0))
+	MeshLib.part(torso, MeshLib.box(Vector3(0.62, 1.7, 0.62)), body_mat, Vector3(0, 1.15, 0))
+	MeshLib.part(torso, MeshLib.prism(Vector3(0.62, 0.4, 0.62)), body_mat, Vector3(0, 2.2, 0))
+	var gm := MeshLib.glow(glow, 2.2)
+	for k in 4:
+		var a := k * PI * 0.5
+		MeshLib.part(torso, MeshLib.box(Vector3(0.14, 0.9, 0.03)), gm, Vector3(sin(a) * 0.32, 1.15, cos(a) * 0.32), Vector3(0, rad_to_deg(a), 0), Vector3.ONE, false)
+	var crystal := MeshLib.pivot(torso, Vector3(0, 2.75, 0), "crystal")
+	j.crystal = crystal
+	MeshLib.part(crystal, MeshLib.sphere(0.24, 8, 6), gm, Vector3.ZERO, Vector3(0, 0, 45), Vector3(1.0, 1.5, 1.0), false)
+
 func set_gear(_e: Dictionary, _fc: Color = Color(0, 0, 0, 0), _cape: bool = false) -> void:
 	pass
 
@@ -203,6 +220,8 @@ func _process(delta: float) -> void:
 			body.scale = Vector3.ONE * maxf(0.05, 1.0 - _dead_t)
 		elif kind == "blob":
 			body.scale = Vector3(1.0 + _dead_t, maxf(0.1, 1.0 - _dead_t), 1.0 + _dead_t)
+		elif kind == "obelisk":
+			body.position.y = lerpf(0.0, -2.4, _dead_t)
 		return
 	var atk := 0.0
 	if action != "":
@@ -237,6 +256,9 @@ func _process(delta: float) -> void:
 			var sq := sin(_t * 6.0) * 0.08 * (0.5 + sp)
 			j.torso.scale = Vector3(1.0 + sq + atk * 0.3, 1.0 - sq - atk * 0.2, 1.0 + sq + atk * 0.3)
 			j.torso.position.y = 0.45 + absf(sin(_t * 6.0)) * 0.15 * sp
+		"obelisk":
+			j.crystal.rotation.y += delta * 1.6
+			j.crystal.position.y = 2.75 + sin(_t * 2.0) * 0.12 + hit_t * 0.4
 		"mimic":
 			if dormant:
 				j.lid.rotation.x = sin(_t * 1.3) * 0.015

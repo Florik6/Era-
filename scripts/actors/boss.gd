@@ -22,11 +22,13 @@ var can_escape := true
 var returning := false
 var times_escaped := 0
 var bonus_abilities: Array = []
+var mind: BossMind = null     # Boss Combat Intelligence 2.0 (boss_mind.gd)
 
 func setup_boss(id: String, lvl: int) -> void:
 	shield = BossShield.new(self)
 	boss_id = id
-	def = DBActors.bget(id)
+	# an own copy: phases get styles and extra stages per boss (BossMind)
+	def = DBActors.bget(id).duplicate(true)
 	def_id = id
 	level = lvl
 	display_name = def.name
@@ -34,15 +36,11 @@ func setup_boss(id: String, lvl: int) -> void:
 	kind = "boss"
 	elite = true
 	actor_id = "boss_" + id
-	max_hp = def.hp * (1.0 + 0.12 * (lvl - 1)) * (1.0 + 0.3 * times_escaped)
-	hp = max_hp
-	base_dmg = def.dmg
 	natural_dtype = def.get("dtype", "blunt")
 	natural_range = 3.2 * def.get("scale", 1.5) * 0.7
 	base_speed = 4.6 * def.get("speed", 1.0)
-	stats = {"armor": 20.0 + lvl * 2.0, "base_hp": max_hp}
-	for pn in def.get("parts", {}):
-		parts[pn] = float(def.parts[pn]) * (1.0 + 0.12 * (lvl - 1))
+	# the creature's own resistances (stone hide, fire body…) really apply
+	resist = (def.get("res", {}) as Dictionary).duplicate()
 	if def.rig in ["humanoid", "golem", "troll", "colossus"]:
 		var r := HumanoidRig.new()
 		var b := "normal"
@@ -72,6 +70,21 @@ func setup_boss(id: String, lvl: int) -> void:
 		var cr := CreatureRig.new()
 		cr.setup({"rig": def.rig, "body": def.get("body", Color(0.5, 0.5, 0.5)), "scale": def.get("scale", 2.0), "glow": def.get("glow", Color(1, 1, 1)), "metal": def.get("metal", false)})
 		set_rig(cr)
+	# fighting character, phases, weak points, arts (BOSSES UNLEASHED)
+	mind = BossMind.new(self)
+	mind.setup()
+	if not Events.actor_killed.is_connected(_on_any_killed):
+		Events.actor_killed.connect(_on_any_killed)
+	# health from the real damage of a hero of this level and the fight
+	# length of the boss class; blows measured against the hero's health
+	max_hp = BossBalance.boss_hp(id, def, lvl)
+	hp = max_hp
+	base_dmg = BossBalance.boss_base_dmg(self, def)
+	stats = {"armor": 20.0 + lvl * 2.0, "base_hp": max_hp}
+	var part_k: float = max_hp / maxf(1.0, float(def.hp) * (1.0 + 0.12 * (lvl - 1)))
+	for pn in def.get("parts", {}):
+		parts[pn] = float(def.parts[pn]) * (1.0 + 0.12 * (lvl - 1)) * clampf(part_k, 1.0, 3.0)
+	mind.calibrate()
 
 func _ready() -> void:
 	super._ready()
@@ -96,6 +109,13 @@ func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
 
 func take_damage(info: Dictionary) -> float:
+	if is_dead:
+		return 0.0
+	var src = info.get("src")
+	# the boss's own parry: a short, rate-limited window with an animation
+	if mind != null and not invulnerable() and mind.try_parry(info):
+		_engage(src)
+		return 0.0
 	# the shield is a pool of shield HP, not invulnerability
 	if shield != null and shield.is_active():
 		var passed := shield.absorb(info)
@@ -103,49 +123,113 @@ func take_damage(info: Dictionary) -> float:
 			if Time.get_ticks_msec() - _shield_txt_ms > 400:
 				_shield_txt_ms = Time.get_ticks_msec()
 				VFX.text(chest() + Vector3(0, 1, 0), "Щит %d%%" % roundi(shield.ratio() * 100.0), Color(0.7, 0.75, 1.0))
-			if not engaged and info.get("src") != null:
-				engaged = true
-				Events.boss_engaged.emit(self)
+			_engage(src)
 			return 0.0
 		info = info.duplicate()
 		info.amount = passed
-	if not engaged and info.get("src") != null:
-		engaged = true
-		Events.boss_engaged.emit(self)
-	# parry stance: melee blows are turned aside and answered (wait it out or use spells / arrows)
-	if statuses.has("parry_stance") and info.get("melee", false) and info.get("src") != null and is_instance_valid(info.src):
-		var src_a = info.src
-		VFX.parry_fx(chest() + facing * 0.8, facing)
-		VFX.text(chest() + Vector3(0, 1.0, 0), "Парировано!", Color(0.9, 0.9, 1.0))
-		Audio.play_sfx("parry", global_position)
-		if rig:
-			rig.trigger("thrust")
-		if src_a is Actor and global_position.distance_to(src_a.global_position) < natural_range + 2.0:
-			Combat.deal(self, src_a, {"amount": base_dmg * 0.9, "dtype": natural_dtype, "src": self, "melee": true, "knock": 4.0})
-		return 0.0
+	_engage(src)
+	# parry stance (an ability): only blows from the front, at most three —
+	# then the stance breaks and the boss is open (wait it out, flank it, cast)
+	if statuses.has("parry_stance") and info.get("melee", false) and src != null and is_instance_valid(src):
+		var to_s: Vector3 = src.global_position - global_position
+		to_s.y = 0.0
+		if to_s.length() < 0.1 or facing.dot(to_s.normalized()) > 0.3:
+			var n_p := int(statuses.parry_stance.get("n", 0)) + 1
+			statuses.parry_stance["n"] = n_p
+			VFX.parry_fx(chest() + facing * 0.8, facing)
+			VFX.text(chest() + Vector3(0, 1.0, 0), "Парировано!", Color(0.9, 0.9, 1.0))
+			Audio.play_sfx("parry", global_position)
+			if rig:
+				rig.trigger("thrust")
+			if src is Actor and global_position.distance_to(src.global_position) < natural_range + 2.0:
+				Combat.deal(self, src, {"amount": base_dmg * 0.8, "dtype": natural_dtype, "src": self, "melee": true, "knock": 4.0})
+			if n_p >= 3:
+				statuses.erase("parry_stance")
+				VFX.text(chest() + Vector3(0, 1.4, 0), "Стойка сломлена!", Color(1.0, 0.85, 0.4), 1.2)
+				apply_status("exposed", 2.0)
+			return 0.0
+	info = info.duplicate()
+	var amount: float = float(info.get("amount", 0.0))
+	# a raised guard (knights, duelists): frontal blows lose most of their force
+	if mind != null:
+		amount = mind.try_block(info)
 	# weak points: every destroyed part makes the boss take more damage
 	if not parts.is_empty():
 		var broken_n := 0
 		for k in parts:
 			if parts[k] <= 0.0:
 				broken_n += 1
-		if broken_n > 0:
-			info = info.duplicate()
-			info.amount = float(info.amount) * (1.0 + 0.15 * broken_n)
-	# time-immune bosses shrug off slowing time
-	var dealt := super.take_damage(info)
+		amount *= 1.0 + 0.15 * broken_n
+	# openings: a stagger, a failed parry / broken guard, exhaustion after fury
+	if statuses.has("staggered"):
+		amount *= 1.25
+	elif statuses.has("exposed"):
+		amount *= 1.2
+	if mind != null:
+		amount *= 1.0 - mind.adapt_resist(str(info.get("dtype", "slash")))
+		amount *= 1.0 - mind.advance_dr(info)
+	# no single blow erases a boss: a share cap per hit and phase gates
+	amount = minf(amount, max_hp * BossBalance.hit_cap(self))
+	var gate := _phase_gate_hp()
+	var gated := false
+	if gate > 0.0 and hp - amount < gate:
+		amount = maxf(0.0, hp - gate)
+		gated = true
+	info.amount = amount
+	var was_block := blocking
+	blocking = false          # the boss's guard is handled above, not by the hero rules
+	var dealt := super.take_damage(info) if amount > 0.0 else 0.0
+	blocking = was_block
+	if gated and brain != null:
+		brain.call_deferred("_check_phase")
 	if shield != null and shield.state == BossShield.CHARGING and dealt > 0.0:
 		shield._charge_taken += dealt
 		if shield._charge_taken >= max_hp * float(shield.spec.get("interrupt", 0.06)):
 			shield.interrupt("сильный урон сорвал подготовку щита")
+	var part_hit := false
 	if dealt > 0.0 and not parts.is_empty():
-		var src = info.get("src")
 		var pn := _part_hit(src)
 		if pn != "" and parts[pn] > 0.0:
+			part_hit = true
 			parts[pn] -= dealt * 0.8
 			if parts[pn] <= 0.0:
 				_break_part(pn)
+	if mind != null and dealt > 0.0 and not is_dead:
+		mind.on_damaged(info, dealt, part_hit)
+		if hp < max_hp * 0.2:
+			mind.on_low_hp()
 	return dealt
+
+## Damage that does not come through take_damage — burning, poison, bleed
+## ticks, thorns — obeys the same rules: adaptation, a per-tick cap (a DoT
+## ticks twice a second) and the phase gate. A DoT cannot skip a phase.
+func _apply_raw_damage(amount: float, src, dtype: String, quiet: bool = false, info: Dictionary = {}) -> float:
+	if (info.is_empty() or info.get("part_break", false)) and mind != null and not is_dead and amount > 0.0:
+		if info.is_empty():
+			amount *= 1.0 - mind.adapt_resist(dtype)
+			amount = minf(amount, max_hp * BossBalance.hit_cap(self) * 0.25)
+		var gate := _phase_gate_hp()
+		if gate > 0.0 and hp - amount < gate:
+			amount = maxf(0.0, hp - gate)
+			if brain != null:
+				brain.call_deferred("_check_phase")
+		if amount <= 0.0:
+			return 0.0
+	return super._apply_raw_damage(amount, src, dtype, quiet, info)
+
+func _engage(src) -> void:
+	if not engaged and src != null:
+		engaged = true
+		Events.boss_engaged.emit(self)
+		if mind != null:
+			mind.on_engaged()
+
+## HP at which the next phase begins (0 when there is none).
+func _phase_gate_hp() -> float:
+	var ph: Array = def.get("phases", [])
+	if phase + 1 < ph.size():
+		return float(ph[phase + 1].hp) * max_hp
+	return 0.0
 
 func _part_hit(src) -> String:
 	if src == null or not is_instance_valid(src):
@@ -177,13 +261,18 @@ func _break_part(pn: String) -> void:
 	for ab in def.abilities:
 		if def.abilities[ab].get("part", "") == pn:
 			disabled_abilities[ab] = true
-	_apply_raw_damage(max_hp * 0.06, null, "blunt")
-	apply_status("stun", 2.0)
+	_apply_raw_damage(max_hp * 0.04, null, "blunt", false, {"part_break": true})
+	if mind != null:
+		mind.on_part_broken(pn)
+	else:
+		apply_status("stun", 2.0)
 	VFX.explosion(chest(), 3.0, Color(1.0, 0.6, 0.2))
 	Audio.play_sfx("robot_hit", global_position)
 	var names := {"left_arm": "левая рука", "right_arm": "правая рука", "boiler": "котёл", "plate_l": "левая пластина", "plate_r": "правая пластина",
 		"plate_back": "спинной панцирь", "flask_l": "левая колба", "flask_r": "правая колба", "gear_l": "левая шестерня", "gear_r": "правая шестерня",
-		"module_l": "левый модуль", "module_r": "правый модуль", "module_back": "спинной модуль", "rune_l": "левая руна", "rune_r": "правая руна", "rune_back": "спинная руна"}
+		"module_l": "левый модуль", "module_r": "правый модуль", "module_back": "спинной модуль", "rune_l": "левая руна", "rune_r": "правая руна", "rune_back": "спинная руна",
+		"scale_l": "чешуя левого бока", "scale_r": "чешуя правого бока", "scale_back": "спинная чешуя", "crystal_l": "левый кристалл",
+		"crystal_r": "правый кристалл", "crystal_back": "спинной кристалл", "growth0": "нарост", "growth1": "нарост", "growth2": "нарост"}
 	Events.banner.emit("Часть разрушена!", "%s: %s" % [display_name, names.get(pn, pn)], Color(1.0, 0.7, 0.3))
 	Profile.milestone("boss_part")
 
@@ -193,9 +282,23 @@ func _corpse_time() -> float:
 func _on_death(killer) -> void:
 	if shield != null:
 		shield.clear()
+	# its summons and constructs do not outlive it (no endless adds)
+	for a in Game.actors_near(global_position, 60.0):
+		if a != self and not a.is_dead and a.has_meta("boss_add") and int(a.get_meta("boss_add")) == get_instance_id():
+			AbilityExec.despawn(a)
 	super._on_death(killer)
 
 func _exit_tree() -> void:
 	if shield != null:
 		shield.clear()
 	super._exit_tree()
+
+## An ally of the boss fell (§13 fury trigger): its servants, the shield's
+## guardians. A guardian or a strong ally counts much more than a skeleton.
+func _on_any_killed(victim, _killer) -> void:
+	if mind == null or is_dead or victim == null or victim == self or not is_instance_valid(victim):
+		return
+	var mine: bool = victim.has_meta("boss_add") and int(victim.get_meta("boss_add")) == get_instance_id()
+	var guardian: bool = shield != null and shield.guardians.has(victim)
+	if mine or guardian:
+		mind.on_ally_killed(guardian or float(victim.max_hp) > max_hp * 0.06)

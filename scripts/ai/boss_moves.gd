@@ -32,7 +32,7 @@ static func run(br, typ: String, spec: Dictionary, dir: Vector3) -> bool:
 					VFX.telegraph(g, 2.2, 0.55, Color(0.9, 0.6, 0.3))
 					var vel: Vector3 = (g - from) / 0.6
 					vel.y += 0.5 * 18.0 * 0.6
-					var info: Dictionary = br._dmg(spec)
+					var info: Dictionary = br._dmg(spec, BossBalance.per_projectile(n) * 1.3)
 					info.knock = 5.0
 					var p := Projectile.spawn(b, from, vel, info, "magic", {"range": 40.0, "splash": 2.2, "color": Color(0.5, 0.42, 0.32)})
 					if p:
@@ -57,7 +57,7 @@ static func run(br, typ: String, spec: Dictionary, dir: Vector3) -> bool:
 				br._later(d2, func():
 					VFX.ground_impact(p2, 2.0)
 					VFX.burst(p2 + Vector3(0, 0.5, 0), Color(0.5, 0.45, 0.4), 14, 0.35)
-					Combat.aoe(b, p2, 2.0, br._dmg(spec), false)
+					Combat.aoe(b, p2, 2.0, br._dmg(spec, 0.8), false)
 					if i % 2 == 0 and StoneStructure.count_live() < MAX_RUBBLE:
 						StoneStructure.spawn("slab", p2, Vector3.FORWARD, {"life": 18.0, "solid": true, "hp": 140.0, "height": 1.1}))
 		"armor_up":
@@ -109,11 +109,12 @@ static func run(br, typ: String, spec: Dictionary, dir: Vector3) -> bool:
 				br._later(0.3 + 0.35 * i, func():
 					if b.rig:
 						b.rig.trigger(["slash", "slash2", "overhead", "thrust"][i % 4])
-					var info4: Dictionary = br._dmg(spec)
+					var info4: Dictionary = br._dmg(spec, 0.65)
 					info4.melee = true
 					Combat.melee(b, b.natural_range + 1.0, 130.0, info4))
 		"parry_stance":
-			b.apply_status("parry_stance", float(spec.get("dur", 3.0)))
+			# turns aside at most three frontal blows (Boss.take_damage), then breaks
+			b.apply_status("parry_stance", minf(3.0, float(spec.get("dur", 3.0))), {"n": 0})
 			b.start_action("skill", 0.5, 0.5, {"anim": "block"})
 			VFX.text(b.chest() + Vector3(0, 1.4, 0), "Стойка!", Color(0.8, 0.9, 1.0))
 		"bone_wall":
@@ -180,7 +181,7 @@ static func run(br, typ: String, spec: Dictionary, dir: Vector3) -> bool:
 						var to: Vector3 = a.global_position - b.global_position
 						to.y = 0
 						if to.length() < 9.5 and d3.angle_to(to.normalized()) < deg_to_rad(32.0):
-							var info6: Dictionary = br._dmg(spec)
+							var info6: Dictionary = br._dmg(spec, 0.4)
 							info6.dtype = str(spec.get("dtype", "fire"))
 							info6.status = {"burn": 5.0}
 							Combat.deal(b, a, info6))
@@ -236,7 +237,7 @@ static func run(br, typ: String, spec: Dictionary, dir: Vector3) -> bool:
 					br._later(1.4 + 0.8 * w, func():
 						VFX.shock(b.global_position, 13.0, Color(0.75, 0.62, 0.45), 0.5)
 						VFX.shake(0.5)
-						Combat.aoe(b, b.global_position, 13.0, br._dmg(spec), false))
+						Combat.aoe(b, b.global_position, 13.0, br._dmg(spec, 0.6), false))
 		"regen":
 			b.start_action("skill", 1.0, 0.9, {"anim": "cast"})
 			br._cast(0.9)
@@ -305,6 +306,7 @@ static func run(br, typ: String, spec: Dictionary, dir: Vector3) -> bool:
 					MagicFX.impact(ap + Vector3(0, 0.5, 0), MagicFX.school(kd) if MagicFX.school(kd) != "" else "earth", 3.0)
 					var info8: Dictionary = br._dmg(spec)
 					info8.dtype = kd
+					info8.amount = float(info8.amount) * 0.75
 					Combat.aoe(b, ap, 3.0, info8, false))
 		_:
 			return false
