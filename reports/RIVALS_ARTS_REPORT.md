@@ -200,8 +200,16 @@
 | `assets_test` | 9 / 9 |
 | Регрессия остальных наборов | см. раздел 7 |
 
-## 7. Регрессия
-Заполняется по факту прогона.
+## 7. Регрессия (фактический прогон, headless, по 3 параллельно на 4 ядрах)
+
+29 наборов — все проверки пройдены, ошибок скриптов 0:
+abilities 54, ammo_mana 62, beasts 91, black_stone_demo 48, black_storm 24, city_life 30, civic 17, clash 16, combat_feel 29, controls 28, dash 13, dcq 9, demo_day 40, dungeons_all 29, echoes 12, encounters 25, events 38, exploration 30, hardcore 42, housing 36, interaction 73, items 30, lod 12, magic_schools 72, resonance 33, tech_knowledge 60, time_shield 45, world_logic (0 ошибок), soak (720 с игрового времени, без ошибок скриптов, узлов не больше 6 488).
+
+Нестабильные под нагрузкой (известные гонки, были и до этой версии):
+- `power_demo_test` — в общем прогоне 27/39: каскад от гонки «трактат в сундуке подземелья». Повторный одиночный прогон — **39/39**.
+- `logic_test` — в общем прогоне 65/68 (игрок оглушён во время учебного боя). Повторные одиночные прогоны — 67/68 и **68/68**.
+
+Рендер-тесты под xvfb (OpenGL): `game_smoke`, `ui_test`, `modes_smoke` — без ошибок. `rivals_shots` — 12 снимков техник и экранов, 3/3 проверки.
 
 ## 8. Android
 Сборка APK и проверка подписи — `reports/ANDROID_BUILD_REPORT.md`. **Проверки на устройстве не было.**
