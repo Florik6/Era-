@@ -34,6 +34,9 @@ var tech_cats := {}        # category -> general knowledge (books, teachers)
 var tech_models := {}      # weapon base id -> {fam, parts, streak, special, shots, examined, identified, compared}
 var tech_skills: Array = []  # Tech Cognition branch
 var techniques: Array = []   # Legendary Arts learnt (kept across eras)
+var shinobi: Array = []      # Shinobi Arts mastered (0.17.0)
+var shinobi_ctrl := {}       # discipline index -> energy control experience
+var shinobi_train := {}      # technique id -> training sessions done
 var tech_pts := 0          # points of cognition
 var tech_mem := {"eras": [0], "schemas": [], "training": [], "maint": []}   # Historical Knowledge Memory
 
@@ -213,7 +216,7 @@ func knows_ability(id: String) -> bool:
 		"spell":
 			return id in spells
 		"technique":
-			return id in techniques
+			return id in techniques or id in shinobi
 	return false
 
 ## Why an ability cannot be learned now ("" = it can).
@@ -223,6 +226,9 @@ func ability_block(id: String) -> String:
 		return "нет такого умения"
 	if knows_ability(id):
 		return "уже изучено"
+	if str(e.get("sys", "")) == "shinobi":
+		var bt := DBShinobi.block_train(self, id)
+		return bt if bt != "" else "осваивается тренировками («Искусства шиноби»)"
 	if str(e.kind) == "technique":
 		return DBTechniques.block_learn(self, id)
 	match str(e.kind):
@@ -269,6 +275,8 @@ func learn_ability(id: String) -> bool:
 	if ability_block(id) != "":
 		return false
 	var e: Dictionary = DBAbilities.get_ab(id)
+	if str(e.get("sys", "")) == "shinobi":
+		return false          # only through training sessions
 	if str(e.kind) == "technique":
 		return DBTechniques.learn(self, id)
 	match str(e.kind):
@@ -412,6 +420,9 @@ func known_actives(cat: String) -> Array:
 	for id in techniques:
 		if DBTechniques.has(str(id)) and not id in out:
 			out.append(id)
+	for id in shinobi:
+		if DBShinobi.has(str(id)) and not id in out:
+			out.append(id)
 	return out
 
 ## Fill empty slots with sensible defaults (actives first, then spells).
@@ -490,7 +501,8 @@ func to_dict() -> Dictionary:
 		"fame": fame, "companion": companion, "injuries": injuries, "pain_until": pain_until,
 		"class_pts": class_pts, "class_skills": class_skills, "spells": spells, "knowledge": knowledge, "ab_page": ab_page,
 		"saved_sets": saved_sets, "favorites": favorites, "vitals": vitals,
-		"tech": tech, "tech_cats": tech_cats, "tech_models": tech_models, "tech_skills": tech_skills, "tech_pts": tech_pts, "tech_mem": tech_mem, "techniques": techniques}
+		"tech": tech, "tech_cats": tech_cats, "tech_models": tech_models, "tech_skills": tech_skills, "tech_pts": tech_pts, "tech_mem": tech_mem, "techniques": techniques,
+		"shinobi": shinobi, "shinobi_ctrl": shinobi_ctrl, "shinobi_train": shinobi_train}
 
 func from_dict(d: Dictionary) -> void:
 	name = d.get("name", name)
@@ -540,6 +552,9 @@ func from_dict(d: Dictionary) -> void:
 		mr["shots"] = int(mr.get("shots", 0))
 	tech_skills = d.get("tech_skills", [])
 	techniques = d.get("techniques", [])
+	shinobi = d.get("shinobi", [])
+	shinobi_ctrl = d.get("shinobi_ctrl", {})
+	shinobi_train = d.get("shinobi_train", {})
 	tech_pts = int(d.get("tech_pts", 0))
 	tech_mem = d.get("tech_mem", {"eras": [0], "schemas": [], "training": [], "maint": []})
 	for k2 in ["eras", "schemas", "training", "maint"]:

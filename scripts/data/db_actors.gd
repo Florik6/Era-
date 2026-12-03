@@ -59,6 +59,9 @@ const ENEMIES := {
 	"stone_golem": {"name": "Каменный голем", "rig": "golem", "hp": 520, "dmg": 32.0, "lvl": 0, "xp": 0, "team": "summon", "ai": "beast", "speed": 0.85, "body": Color(0.5, 0.43, 0.35), "glow": Color(1.0, 0.7, 0.35), "scale": 1.6, "dtype": "blunt", "res": {"slash": 0.4, "pierce": 0.5, "earth": 0.6}},
 	"bone_knight": {"name": "Рыцарь Погребения", "rig": "humanoid", "weapons": ["sword_steel"], "offhand": "shield_kite", "armor": "bones", "hp": 320, "lvl": 1, "xp": 0, "team": "summon", "ai": "melee", "skeleton": true, "glow": Color(0.45, 0.9, 0.55), "res": {"pierce": 0.4, "dark": 0.8}},
 	"light_sentinel": {"name": "Солнечный страж", "rig": "wraith", "hp": 200, "dmg": 20.0, "lvl": 0, "xp": 0, "team": "summon", "ai": "caster", "spells": ["g_purify_beam"], "speed": 0.7, "body": Color(1.0, 0.95, 0.7, 0.7), "dtype": "light"},
+	# Shinobi Arts summons (original ERA creatures)
+	"ash_lynx": {"name": "Пепельная рысь", "rig": "wolf", "hp": 160, "dmg": 20.0, "lvl": 0, "xp": 0, "team": "summon", "ai": "beast", "speed": 1.45, "body": Color(0.42, 0.4, 0.42), "glow": Color(1.0, 0.55, 0.25), "dtype": "slash", "scale": 1.2},
+	"ancient_guardian": {"name": "Древний страж", "rig": "golem", "hp": 600, "dmg": 30.0, "lvl": 0, "xp": 0, "team": "summon", "ai": "beast", "speed": 0.8, "body": Color(0.5, 0.47, 0.42), "glow": Color(0.6, 0.8, 1.0), "scale": 1.7, "dtype": "blunt", "res": {"slash": 0.4, "pierce": 0.5}},
 	# Legendary Arts summons
 	"shadow_clone": {"name": "Теневой двойник", "rig": "humanoid", "weapons": ["sword_iron"], "armor": "", "hp": 40, "lvl": 0, "xp": 0, "team": "summon", "ai": "melee", "cloth": Color(0.12, 0.1, 0.16)},
 	"living_shadow": {"name": "Ожившая тень", "rig": "wraith", "hp": 120, "dmg": 18.0, "lvl": 0, "xp": 0, "team": "summon", "ai": "beast", "speed": 1.1, "body": Color(0.08, 0.05, 0.1, 0.7), "dtype": "dark"},

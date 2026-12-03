@@ -20,6 +20,7 @@ func build() -> void:
 	var top := HBoxContainer.new()
 	content.add_child(top)
 	top.add_child(UITheme.button("Легендарные техники", func(): manager.open("arts"), 48, 280))
+	top.add_child(UITheme.button("Искусства шиноби", func(): manager.open("shinobi"), 48, 260))
 	_tabs = TabContainer.new()
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(_tabs)

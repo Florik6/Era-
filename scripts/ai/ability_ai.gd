@@ -32,6 +32,9 @@ static func candidates(n) -> Array:
 	for id in d.techniques:
 		if DBTechniques.has(str(id)):
 			out.append(id)
+	for id in d.shinobi:
+		if DBShinobi.has(str(id)):
+			out.append(id)
 	n.set_meta("ai_ab", out)
 	n.set_meta("ai_ab_t", t)
 	return out

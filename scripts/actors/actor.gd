@@ -540,6 +540,12 @@ func _tick_statuses(delta: float) -> void:
 				_apply_raw_damage(float(s.dot) * 0.5, s.get("src"), str(s.get("dtype", "dark")), true)
 		if s.has("hot"):
 			hp = minf(max_hp, hp + float(s.hot) * delta)
+		if s.has("mana_drain"):
+			# sustained states (eyes of the Shinobi Arts) burn real mana and end with it
+			mana -= float(s.mana_drain) * delta
+			if mana <= 0.0:
+				mana = 0.0
+				s.t = 0.0
 		if s.t <= 0.0:
 			statuses.erase(k)
 			if k == "stealth" and rig:
@@ -1067,6 +1073,8 @@ func dodge(dir: Vector3) -> bool:
 	dodge_t = dodge_total
 	dodge_cd = cd
 	stamina -= 18.0
+	if statuses.has("sh_loop"):
+		ShinobiFX.on_dodge(self)
 	act = {}
 	blocking = false
 	move_vel = Vector3.ZERO
@@ -1150,6 +1158,8 @@ func cooldown_of(id: String) -> float:
 func add_aggro(other, secs: float = 25.0) -> void:
 	if other == null or not is_instance_valid(other) or other == self:
 		return
+	if has_meta("will_calm_until") and Time.get_ticks_msec() < int(get_meta("will_calm_until")) and other.get("is_player") == true:
+		return          # «Нить воли»: this NPC decided not to fight the hero
 	aggro[other.actor_id] = Time.get_ticks_msec() + int(secs * 1000.0)
 
 func apply_status(id: String, dur: float, params: Dictionary = {}) -> void:

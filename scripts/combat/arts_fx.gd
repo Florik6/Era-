@@ -85,6 +85,7 @@ static func run(a, e: Dictionary, f: Dictionary, aim: Vector3, power: float) -> 
 		"a_schism": _schism(a, e, f, aim, power)
 		"a_titan_will": _titan_will(a, e, f, aim, power)
 		"a_ascend": _ascend(a, e, f)
+		_: ShinobiFX.run(a, e, f, aim, power)
 
 static func _info(a, e: Dictionary, f: Dictionary, power: float) -> Dictionary:
 	var info: Dictionary = AbilityExec._info(a, e, f, power)
@@ -321,6 +322,18 @@ static func _spiral_contact(a, e: Dictionary, f: Dictionary, power: float, p: Ve
 	var info := _info(a, e, f, power)
 	info.amount = float(info.amount) / float(hits)
 	info.melee = true
+	if f.get("threads", false):
+		for k in 6:
+			var an := TAU * k / 6.0
+			VFX.beam(p, p + Vector3(cos(an), randf_range(-0.6, 0.6), sin(an)) * (1.2 + size * 3.0), Color(0.55, 0.85, 1.0), 0.45, 0.025)
+	if f.get("stone", false):
+		for k in 6:
+			MeshLib.part(n, MeshLib.prism(Vector3(0.14, 0.32, 0.14)), MeshLib.mat(Color(0.5, 0.42, 0.32)), Vector3(cos(TAU * k / 6.0), 0.2 * sin(k), sin(TAU * k / 6.0)) * (size * 2.4), Vector3(randf() * 90, 0, randf() * 90), Vector3.ONE, false)
+	var tt0 = instance_from_id(tid) if tid != 0 else null
+	if tt0 != null and is_instance_valid(tt0) and tt0.statuses.has("spiral_mark") and str(e.get("sys", "")) == "shinobi" and int(e.get("group", -1)) == 0:
+		info.amount = float(info.amount) * 1.5          # «Печать спирали»: the marked target takes more
+		tt0.statuses.erase("spiral_mark")
+		tex_flash(tt0.chest(), "spotlight_2", 2.0, c, 0.3)
 	Audio.play_sfx("art_spiral", p, -2.0)
 	for i in hits:
 		_later(a, 0.1 * i, func():
@@ -341,6 +354,8 @@ static func _spiral_contact(a, e: Dictionary, f: Dictionary, power: float, p: Ve
 			_knock_from(t, p - dir, float(f.get("knock", 8.0)))
 			if f.has("stun"):
 				t.apply_status("stun", float(f.stun))
+			if f.get("mark", false):
+				t.apply_status("spiral_mark", 6.0)
 		if f.has("wave"):
 			var wr := float(f.wave)
 			VFX.shock(_ground(p), wr, c, 0.6)
@@ -491,12 +506,55 @@ static func _orbs(a, e: Dictionary, f: Dictionary, aim: Vector3, power: float) -
 				var sp := Spinner.new()
 				sp.rate = Vector3(0, 18.0, 0) if mode == "blades" else Vector3.ZERO
 				blade.add_child(sp)
+			"needles", "arrow":
+				var nd := MeshInstance3D.new()
+				nd.mesh = MeshLib.box(Vector3(0.04, 0.04, 0.7 if mode == "needles" else 1.2))
+				nd.material_override = _gmat(c.lightened(0.3), 0.9, 3.0)
+				nd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				look.add_child(nd)
+				if mode == "arrow":
+					black_fire_vis(look, 3.0, 0.2)
+			"fireball", "fireflies":
+				var fb := MeshInstance3D.new()
+				fb.mesh = MeshLib.sphere(0.55 if mode == "fireball" else 0.22, 12, 8)
+				fb.material_override = _gmat(Color(1.0, 0.55, 0.15), 0.95, 3.5)
+				fb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				look.add_child(fb)
+				var mgf = VFX.mgr()
+				if mgf != null:
+					var emf: CPUParticles3D = mgf.make_emitter({"n": 16, "life": 0.4, "mat": "add", "col": Color(1.0, 0.45, 0.1), "size": 0.45 if mode == "fireball" else 0.2, "v0": 0.2, "v1": 0.8, "grav": Vector3(0, 1.5, 0), "expl": 0.0, "local": false})
+					if emf != null:
+						look.add_child(emf)
+						emf.emitting = true
 			_:
 				spiral_sphere(look, 0.3 if mode == "split" else 0.42, c)
 		var o := make_orb(a, e, f, power, from + d2 * 0.3, d2 * spd, look)
+		if mode in ["needles", "arrow"]:
+			look.rotation.y = atan2(d2.x, d2.z)
 		o.curve = float(f.get("curve", 0.0)) * (1.0 if i % 2 == 0 else -1.0)
 		o.radius = 0.5 if mode != "throw" else 0.7
-		if mode in ["blades", "wind"]:
+		if mode in ["needles", "arrow", "fireflies"]:
+			o.radius = 0.35
+			o.on_hit = func(_orb, tgt):
+				var inf3 := _info(a, e, f, power) if _ok(a) else {"amount": power * float(f.get("mult", 0.4)), "dtype": str(e.dtype)}
+				inf3.hit_pos = tgt.chest()
+				_hit(a if _ok(a) else null, tgt, inf3)
+		elif mode == "fireball":
+			o.radius = 0.6
+			o.on_hit = func(orb, _tgt):
+				orb.pierce = 0
+			o.on_end = func(orb):
+				var bp: Vector3 = orb.global_position
+				var br := float(f.get("r", 4.0))
+				VFX.explosion(bp, br, Color(1.0, 0.5, 0.15))
+				tex_flash(bp, "effect_2", br * 1.8, Color(1.0, 0.6, 0.25), 0.4)
+				Audio.play_sfx("explosion", bp, -2.0)
+				var inf4 := _info(a, e, f, power) if _ok(a) else {"amount": power, "dtype": "fire"}
+				inf4.status = {"burn": float(inf4.amount) * 0.12}
+				for tb in _foes(a if _ok(a) else null, bp, br):
+					_hit(a if _ok(a) else null, tb, inf4)
+					_knock_from(tb, bp, 6.0)
+		elif mode in ["blades", "wind"]:
 			o.on_hit = func(orb, tgt):
 				var inf := _info(a if _ok(a) else null, e, f, power) if _ok(a) else {"amount": power * float(f.get("mult", 0.5)), "dtype": str(e.dtype)}
 				inf.hit_pos = tgt.chest()
@@ -690,6 +748,20 @@ static func _absolute(a, e: Dictionary, f: Dictionary, aim: Vector3, power: floa
 		_break_things(src, p, r, power * 2.0))
 
 # ============================================================== II · black flame
+## A black flame emitter attached to a node (blades, pillars, layers…).
+static func black_fire_vis(n: Node3D, dur: float, rad := 0.4) -> void:
+	var mg = VFX.mgr()
+	if mg == null or n == null or not is_instance_valid(n) or not n.is_inside_tree():
+		return
+	var em: CPUParticles3D = mg.make_emitter({"n": 16, "life": 0.6, "mat": "add", "col": Color(0.12, 0.02, 0.18), "size": 0.3, "v0": 0.4, "v1": 1.2, "grav": Vector3(0, 2.0, 0), "shape": "sphere", "rad": rad, "expl": 0.0, "ramp": "smoke", "local": false})
+	if em == null:
+		return
+	n.add_child(em)
+	em.emitting = true
+	n.get_tree().create_timer(dur, false).timeout.connect(func():
+		if is_instance_valid(em):
+			em.queue_free())
+
 static func black_fire(t, src, dps: float, dur: float) -> void:
 	t.apply_status("black_fire", dur, {"dot": dps, "dtype": "fire", "src": src, "mods": {"heal_in": -0.3}, "sticky": true})
 	if t.rig != null and not MagicFX.lod_far(t.global_position):
@@ -780,6 +852,7 @@ class ArtWall:
 	var dir := Vector3.FORWARD
 	var acc := 0.0
 	var crossed := {}
+	var kind := "blackfire"
 
 	func _process(delta: float) -> void:
 		life -= delta
@@ -811,7 +884,15 @@ class ArtWall:
 			crossed[t.actor_id] = Time.get_ticks_msec() + 700
 			var inf := info.duplicate()
 			Combat.deal(s, t, inf)
-			ArtsFX.black_fire(t, s, float(info.get("amount", 10.0)) * 0.3, 3.0)
+			match kind:
+				"storm":
+					t.apply_status("stun", 0.5)
+				"water":
+					t.apply_status("wet", 8.0)
+					t.apply_status("slow", 2.0, {"f": 0.5})
+					t.statuses.erase("black_fire")
+				_:
+					ArtsFX.black_fire(t, s, float(info.get("amount", 10.0)) * 0.3, 3.0)
 
 static func _wall(a, e: Dictionary, f: Dictionary, aim: Vector3, power: float) -> void:
 	var p := _ground(a.global_position + aim * float(f.get("dist", 4.0)))
@@ -821,6 +902,7 @@ static func _wall(a, e: Dictionary, f: Dictionary, aim: Vector3, power: float) -
 	w.life = float(f.get("dur", 7.0))
 	w.length = float(f.get("len", 8.0))
 	w.dir = aim
+	w.kind = str(f.get("kind", "blackfire"))
 	if Game.world == null:
 		return
 	Game.world.fx_root.add_child(w)
@@ -831,7 +913,8 @@ static func _wall(a, e: Dictionary, f: Dictionary, aim: Vector3, power: float) -
 		var x := -w.length * 0.5 + w.length * (float(i) + 0.5) / float(segs)
 		var fl := MeshInstance3D.new()
 		fl.mesh = MeshLib.box(Vector3(0.9, 2.4, 0.25))
-		fl.material_override = _gmat(Color(0.18, 0.03, 0.25), 0.7, 1.4)
+		var wcol: Color = {"storm": Color(0.6, 0.75, 1.0), "water": Color(0.3, 0.6, 1.0)}.get(w.kind, Color(0.18, 0.03, 0.25))
+		fl.material_override = _gmat(wcol, 0.6 if w.kind != "blackfire" else 0.7, 2.2 if w.kind == "storm" else 1.4)
 		fl.position = Vector3(x, 1.2, 0)
 		fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		w.add_child(fl)
@@ -947,6 +1030,8 @@ static func _dash_hit(a, e: Dictionary, f: Dictionary, aim: Vector3, power: floa
 			_knock_from(tt, a.global_position, float(f.get("knock", 6.0)))
 			if f.has("stun"):
 				tt.apply_status("stun", float(f.stun))
+			if f.has("status"):
+				AbilityExec.apply_statuses(tt, f.status, a)
 		CombatFeel.punch(0.05, 0.2))
 
 static func _wings(a, c: Color, life: float) -> void:
@@ -1099,12 +1184,18 @@ static func _claws(a, e: Dictionary, f: Dictionary, aim: Vector3, power: float) 
 				a.rig.trigger("slash" if i % 2 == 0 else "slash2")
 			var fwd: Vector3 = a.facing
 			VFX.slash(a.chest(), fwd, float(f.get("r", 2.6)), 120.0, "slash", c)
+			if f.get("black_marks", false):
+				var mk := _node(_ground(a.global_position + fwd * 1.6))
+				black_fire_vis(mk, 2.5, 0.5)
+				_fade_free(mk, 2.6)
 			VFX.lightning(a.chest() + fwd * 0.5, a.chest() + fwd * float(f.get("r", 2.6)), c, 0.1, 0.05, 2)
 			for t in _foes(a, a.global_position + fwd * 1.2, float(f.get("r", 2.6))):
 				var inf := _info(a, e, f, power)
 				inf.melee = true
 				inf.hit_pos = t.chest()
 				_hit(a, t, inf)
+				if f.get("black_marks", false):
+					black_fire(t, a, float(power) * 0.08, 2.0)
 				if i == n - 1:
 					_knock_from(t, a.global_position, 8.0)
 					Audio.play_sfx("k_punch_heavy2", t.global_position, -3.0))
@@ -1283,6 +1374,9 @@ class Construct:
 						a.apply_status("knockdown", 0.8)
 				"fire":
 					a.apply_status("burn", 4.0, {"dps": float(info.amount) * 0.15, "src": s})
+				"steam":
+					a.apply_status("burn", 3.0, {"dps": float(info.amount) * 0.1, "src": s})
+					a.apply_status("slow", 2.0, {"f": 0.6})
 		if dist >= max_dist:
 			_end()
 
@@ -1544,7 +1638,7 @@ static func _foresight(a, e: Dictionary, f: Dictionary) -> void:
 ## Called when any actor begins a dangerous wind-up (Actor.start_action).
 static func on_enemy_windup(enemy, act_name: String) -> void:
 	var pl = Game.player
-	if pl == null or not is_instance_valid(pl) or not pl.statuses.has("art_foresight") or enemy == pl:
+	if pl == null or not is_instance_valid(pl) or enemy == pl or not (pl.statuses.has("art_foresight") or pl.statuses.has("eye_mirror") or pl.statuses.has("eye_shatter") or pl.statuses.has("eye_ring")):
 		return
 	if enemy.global_position.distance_to(pl.global_position) > 18.0 or not Game.is_enemy(enemy, pl):
 		return
@@ -2956,6 +3050,9 @@ static func _ascend(a, e: Dictionary, f: Dictionary) -> void:
 static func on_hurt(t, src, info: Dictionary, amount: float, from_dir: Vector3) -> float:
 	if amount <= 0.0:
 		return amount
+	amount = ShinobiFX.on_hurt(t, src, info, amount, from_dir)
+	if amount <= 0.0:
+		return 0.0
 	var b = barrier_for(t)
 	if b != null:
 		var cut: float = amount * float(b.reduce)

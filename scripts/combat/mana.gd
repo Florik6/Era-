@@ -50,6 +50,11 @@ static func regen_rate(a) -> float:
 		return 0.0
 	if a.mana_delay_t > 0.0:
 		return 0.0
+	# a sustained state (the eyes of the Shinobi Arts) holds the flow: no
+	# regeneration while it burns mana, so its upkeep is real
+	for k in a.statuses:
+		if a.statuses[k].has("mana_drain"):
+			return 0.0
 	var in_combat: bool = a.combat_t < 5.0
 	if a.stats.has("no_mana_regen") and not in_combat:
 		return 0.0

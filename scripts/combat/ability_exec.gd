@@ -39,6 +39,10 @@ static func block_reason(a: Actor, id: String, aim := Vector3.ZERO) -> String:
 		return "безмолвие"
 	if ArtsFX.suppressed(a, e):
 		return "магия подавлена печатью"
+	if str(e.get("sys", "")) == "shinobi":
+		var nb := DBShinobi.need_block(a, e)
+		if nb != "":
+			return nb
 	if e.kind == "weapon" and a.mastery_cat() != e.cat:
 		return "нужно оружие: %s" % ItemDB.CAT_NAMES.get(e.cat, e.cat)
 	var tk := TechKnow.skill_block(a, e)
@@ -99,8 +103,13 @@ static func use(a: Actor, id: String, aim: Vector3) -> bool:
 	var pw: float = spell_power(a, e) if e.kind in ["spell", "technique"] else 1.0
 	if e.kind in ["spell", "technique"]:
 		pw *= ArtsFX.power_mult(a)
-	if e.kind == "technique" and a.is_player:
+	if e.kind == "technique" and a.is_player and str(e.get("sys", "")) != "shinobi":
 		DBTechniques.journal_use(id)
+	if str(e.get("sys", "")) == "shinobi":
+		pw *= DBShinobi.power_mult(a, e)
+		DBShinobi.on_use(a, e)
+		if int(e.group) == 1 and str(e.id) != "sh_thunder_beast":
+			a.apply_status("storm_charge", 30.0)          # lightning arts charge the air (for the thunder beast)
 	_start(a, e, aim, pw, false)
 	return true
 
@@ -213,7 +222,8 @@ static func stamina_cost(a: Actor, e: Dictionary) -> float:
 static func mana_cost(a: Actor, e: Dictionary) -> float:
 	var m := float(e.get("mana", 0.0))
 	if e.kind == "technique":
-		return roundf(m * ArtsFX.cost_mult(a, e))
+		var sm: float = DBShinobi.cost_mult(a, e) if str(e.get("sys", "")) == "shinobi" else 1.0
+		return roundf(maxf(m * ArtsFX.cost_mult(a, e) * sm, m * COST_FLOOR))
 	if e.kind != "spell":
 		return m
 	m *= ArtsFX.cost_mult(a, e)
@@ -240,7 +250,7 @@ static func cooldown(a: Actor, e: Dictionary) -> float:
 	return cd
 
 static func cast_time(a: Actor, e: Dictionary) -> float:
-	var ct := float(e.get("cast", 0.0)) * ArtsFX.cast_mult(a)
+	var ct := float(e.get("cast", 0.0)) * ArtsFX.cast_mult(a) * (DBShinobi.cast_mult(a, e) if str(e.get("sys", "")) == "shinobi" else 1.0)
 	if e.kind == "spell":
 		if int(e.tier) <= 2:
 			ct *= 1.0 - a.hook("quick_cast")
