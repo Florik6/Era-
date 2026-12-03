@@ -108,8 +108,12 @@ static func use(a: Actor, id: String, aim: Vector3) -> bool:
 			var behind: Vector3 = t.global_position + t.facing * -1.3
 			_smoke(a.chest(), 0.8)
 			MagicFX.ghost(a, Color(0.35, 0.15, 0.5, 0.5), 0.4)
-			a.global_position = Spells._safe_dest(a, behind)
-			a.reset_physics_interpolation()
+			var dest_b := Spells._safe_dest(a, behind)
+			if Motion.can_teleport(a):
+				a.global_position = dest_b
+				a.reset_physics_interpolation()
+			else:
+				a.dash_to(dest_b - a.global_position, a.global_position.distance_to(dest_b), Motion.dash_dur(a.global_position.distance_to(dest_b)), "side")
 			_smoke(a.chest(), 0.6)
 			a.face_dir(t.global_position - a.global_position)
 			if a.is_player:

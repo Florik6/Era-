@@ -58,6 +58,9 @@ var blocking := false
 var aiming := false
 var handling := 1.0         # how well the hands know the weapon (TechKnow): 0 novice … 1 master
 var dodging := false
+var dash_style := "roll"     # roll · hop · step · side · charge (Motion)
+var dash_side := 0.0        # -1 left … 1 right (dash direction vs. facing)
+var dash_back := false
 var dodge_p := 0.0
 var dead := false
 var crouch := false
@@ -919,6 +922,53 @@ func _extra(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot: Vector3 
 	extras.append(mi)
 
 # ---------------------------------------------------------------- animation API
+## Physical dash poses: every dash is a body moving through space.
+func _pose_dash(p: float) -> void:
+	var body: Node3D = j.body
+	var arc := sin(PI * p)
+	var run := sin(p * TAU * 2.5)
+	match dash_style:
+		"hop":
+			# a short jump: up and back down, knees tucked in the air
+			body.position = Vector3(0, 0.45 * arc, 0)
+			body.rotation = Vector3((0.25 if dash_back else -0.2) * arc, 0, -0.15 * dash_side * arc)
+			for side in SIDES:
+				(j["leg_" + side] as Node3D).rotation.x = 0.9 * arc
+				(j["knee_" + side] as Node3D).rotation.x = -1.3 * arc
+				(j["arm_" + side] as Node3D).rotation.x = -0.5 * arc
+		"step":
+			# a low defensive step: crouched, legs apart, guard up
+			body.position = Vector3(0, -0.12 * arc, 0)
+			body.rotation = Vector3((-0.12 if dash_back else 0.12) * arc, 0, -0.1 * dash_side * arc)
+			(j.leg_l as Node3D).rotation.x = 0.55 * arc
+			(j.leg_r as Node3D).rotation.x = -0.45 * arc
+			(j.knee_l as Node3D).rotation.x = -0.7 * arc
+			(j.knee_r as Node3D).rotation.x = -0.4 * arc
+			(j.arm_l as Node3D).rotation.x = 1.0 * arc
+			(j.elbow_l as Node3D).rotation.x = 1.4 * arc
+		"side":
+			# a quick sidestep: the body leans into the move, low and fast
+			body.position = Vector3(0, -0.18 * arc, 0)
+			body.rotation = Vector3(0.2 * arc, 0, -0.45 * signf(dash_side if absf(dash_side) > 0.1 else 1.0) * arc)
+			(j.leg_l as Node3D).rotation.x = 0.8 * run * arc
+			(j.leg_r as Node3D).rotation.x = -0.8 * run * arc
+			(j.knee_l as Node3D).rotation.x = -1.0 * arc
+			(j.knee_r as Node3D).rotation.x = -1.0 * arc
+			(j.arm_l as Node3D).rotation.z = 0.6 * arc
+			(j.arm_r as Node3D).rotation.z = -0.6 * arc
+		"charge":
+			# a forceful rush: pitched forward, shoulder first, legs driving
+			body.position = Vector3(0, -0.08 * arc, 0)
+			body.rotation = Vector3(0.42 * arc, 0, 0)
+			(j.leg_l as Node3D).rotation.x = 1.0 * run
+			(j.leg_r as Node3D).rotation.x = -1.0 * run
+			(j.knee_l as Node3D).rotation.x = -1.2 * absf(run)
+			(j.knee_r as Node3D).rotation.x = -1.2 * absf(run)
+			(j.arm_l as Node3D).rotation.x = 1.3 * arc
+			(j.spine as Node3D).rotation.x = 0.3 * arc
+		_:
+			body.position = Vector3.ZERO
+
 func trigger(act: String) -> void:
 	action = act
 	action_p = 0.0
@@ -1588,6 +1638,9 @@ func _update_body(delta: float, body_yaw: float, hk: float) -> void:
 		return
 	_dead_t = 0.0
 	_death_kind = -1
+	if dodging and dash_style != "roll" and dash_style != "":
+		_pose_dash(clampf(dodge_p, 0.0, 1.0))
+		return
 	if dodging:
 		var dp := _ss(dodge_p)
 		var ang := -TAU * dp

@@ -67,6 +67,13 @@ var dodge_cd := 0.0
 var dodge_dir := Vector3.ZERO
 var dodge_total := 0.45
 var dodge_kind := "roll"
+# physical dash of abilities / AI moves (Motion): no i-frames, moves through space
+var dash_t := 0.0
+var dash_total := 0.3
+var dash_dir := Vector3.ZERO
+var dash_speed := 0.0
+var dash_style := ""
+var _dodge_dist := 5.0
 var move_vel := Vector3.ZERO      # planar velocity with inertia
 var lunge_vel := Vector3.ZERO     # attack step-in impulse
 var counter_t := 0.0              # window after a parry: next attack is a counter
@@ -334,7 +341,7 @@ func _physics_process(delta: float) -> void:
 ## Far actors (LOD tier 2) update every third physics tick with the summed
 ## time step; returns true when this tick is skipped. _lod_dt holds the step.
 func _lod_skip(delta: float) -> bool:
-	if lod_tier < 2 or is_player or is_dead:
+	if lod_tier < 2 or is_player or is_dead or dodge_t > 0.0 or dash_t > 0.0:
 		_lod_dt = delta
 		_lod_n = 0
 		_lod_sum = 0.0
@@ -548,8 +555,14 @@ func move_style() -> Dictionary:
 func _move(delta: float) -> void:
 	var ms := move_style()
 	var v := Vector3.ZERO
-	if dodge_t > 0.0:
-		v = dodge_dir * (float(ms.dist) / maxf(0.05, dodge_total)) if dodge_kind != "blink" else Vector3.ZERO
+	if dash_t > 0.0:
+		var dp := 1.0 - dash_t / maxf(0.05, dash_total)
+		v = dash_dir * dash_speed * Motion.profile(dp)
+		move_vel = v * 0.4
+		dash_t -= delta
+	elif dodge_t > 0.0:
+		var dpp := 1.0 - dodge_t / maxf(0.05, dodge_total)
+		v = dodge_dir * (float(_dodge_dist) / maxf(0.05, dodge_total)) * Motion.profile(dpp) if dodge_kind != "blink" else Vector3.ZERO
 		move_vel = v * 0.45
 		if dodge_kind == "shadow":
 			_ghost_t -= delta
@@ -583,6 +596,9 @@ func _move(delta: float) -> void:
 	if statuses.has("fear") and last_attacker and is_instance_valid(last_attacker):
 		v = (global_position - last_attacker.global_position).normalized() * speed()
 		v.y = 0
+	elif statuses.has("art_confused"):
+		var cf: Dictionary = statuses.art_confused
+		v = Vector3(float(cf.get("dx", 0.0)), 0.0, float(cf.get("dz", 0.0))) * speed() * 0.6
 	v += knockback + lunge_vel
 	knockback = knockback.move_toward(Vector3.ZERO, delta * 20.0)
 	lunge_vel = lunge_vel.move_toward(Vector3.ZERO, delta * 60.0)
@@ -637,9 +653,19 @@ func _update_rig(delta: float) -> void:
 	if rig is HumanoidRig and rig.gait == "" and (is_player or data != null):
 		rig.gait = String(move_style().get("step", ""))
 	rig.blocking = blocking
-	rig.dodging = dodge_t > 0.0 and dodge_kind in ["roll", "leap"]
-	if dodge_t > 0.0:
+	rig.dodging = (dodge_t > 0.0 and dodge_kind != "blink") or dash_t > 0.0
+	if dash_t > 0.0:
+		rig.dodge_p = 1.0 - dash_t / maxf(0.05, dash_total)
+		if rig is HumanoidRig:
+			rig.dash_style = dash_style
+			rig.dash_side = dash_dir.dot(facing.cross(Vector3.UP))
+			rig.dash_back = dash_dir.dot(facing) < -0.3
+	elif dodge_t > 0.0:
 		rig.dodge_p = 1.0 - dodge_t / maxf(0.05, dodge_total)
+		if rig is HumanoidRig:
+			rig.dash_style = {"leap": "hop", "shadow": "side"}.get(dodge_kind, dodge_kind)
+			rig.dash_side = dodge_dir.dot(facing.cross(Vector3.UP))
+			rig.dash_back = dodge_dir.dot(facing) < -0.3
 	if not act.is_empty():
 		rig.action_p = clampf(act.t / act.dur, 0.0, 1.0)
 	elif reload_t > 0.0 and rig is HumanoidRig:
@@ -658,6 +684,8 @@ func start_action(nm: String, dur: float, impact: float, payload: Dictionary = {
 	act = {"name": nm, "t": 0.0, "dur": maxf(0.05, dur), "impact": impact, "done": false, "data": payload}
 	if nm == "skill" and not is_player and data == null:
 		LegendaryArts.on_enemy_windup(self, nm)
+	if not is_player:
+		ArtsFX.on_enemy_windup(self, nm)
 	if rig:
 		rig.trigger(payload.get("anim", nm))
 
@@ -934,6 +962,21 @@ func parry_window() -> float:
 		w += 0.15
 	return w + hook("parry_window")
 
+## A physical dash used by abilities and AI: moves through space with a
+## burst and a decay (Motion.profile), stopped by walls (move_and_slide).
+func dash_to(dir: Vector3, dist: float, dur: float, style := "step") -> void:
+	dir.y = 0.0
+	if dir.length() < 0.01 or dist <= 0.05:
+		return
+	if statuses.has("root"):
+		return              # a rooted body cannot slide
+	dash_dir = dir.normalized()
+	dash_total = maxf(0.08, dur)
+	dash_t = dash_total
+	dash_speed = dist / dash_total
+	dash_style = style
+	Motion.stats.dashes += 1
+
 func dodge(dir: Vector3) -> bool:
 	if not can_act() or stamina < 18.0:
 		return false
@@ -953,10 +996,29 @@ func dodge(dir: Vector3) -> bool:
 	if dir.length() < 0.1:
 		dir = facing
 	dodge_dir = dir.normalized()
-	face_dir(dodge_dir)
 	var ms := move_style()
 	dodge_kind = String(ms.dodge)
 	dodge_total = float(ms.dur)
+	_dodge_dist = float(ms.dist)
+	if dodge_kind == "blink" and not Motion.can_teleport(self):
+		dodge_kind = "hop"            # no spatial training: a physical hop, never a teleport
+		_dodge_dist = 3.6
+		dodge_total = 0.34
+	if dodge_kind == "blink":
+		if mana < Motion.BLINK_COST:
+			Motion.stats.blink_refused += 1
+			dodge_kind = "hop"
+			_dodge_dist = 3.6
+			dodge_total = 0.34
+		else:
+			mana -= Motion.BLINK_COST
+			ManaSys.on_spent(self, Motion.BLINK_COST, 1)
+	if dodge_kind == "charge" and dodge_dir.dot(facing) < -0.2:
+		dodge_kind = "step"           # a heavy fighter cannot rush backwards: a short step
+		_dodge_dist *= 0.6
+	if dodge_kind in ["roll", "shadow", "charge", "blink"]:
+		face_dir(dodge_dir)          # a step / hop / sidestep keeps the eyes on the enemy
+	Motion.stats.dashes += 1
 	var cd := 0.9 if dodge_kind != "blink" else 1.1
 	if data and data.has_node("dg_evasion"):
 		cd *= 0.6
@@ -981,7 +1043,7 @@ func dodge(dir: Vector3) -> bool:
 		"blink":
 			# short teleport, stops before walls
 			var from := global_position
-			var dist := float(ms.dist)
+			var dist := float(_dodge_dist)
 			if is_inside_tree():
 				var q := PhysicsRayQueryParameters3D.create(chest(), chest() + dodge_dir * dist, 1)
 				q.exclude = [get_rid()]
@@ -1155,6 +1217,7 @@ func take_damage(info: Dictionary) -> float:
 		VFX.block_fx(chest() + from_dir * 0.5, -from_dir)
 	if statuses.has("unstoppable"):
 		amount *= 0.6
+	amount = ArtsFX.on_hurt(self, src, info, amount, from_dir)
 	# shield
 	if shield_hp > 0.0:
 		var absorbed := minf(shield_hp, amount * (1.0 - float(info.get("shield_pen", 0.0))))
@@ -1163,6 +1226,11 @@ func take_damage(info: Dictionary) -> float:
 		if shield_hp <= 0.0:
 			statuses.erase("magic_shield")
 	var dealt := _apply_raw_damage(amount, src, info.get("dtype", "slash"), false, info)
+	if dealt > 0.0:
+		if info.has("ab"):
+			ArtsFX.note_seen(self, info)
+		if Rivals.inst != null:
+			Rivals.on_hit(self, src, info, dealt)
 	if is_player and dealt > 0.0 and Hardcore.active():
 		Hardcore.inst.on_hit(self, dealt, info, src, from_dir)
 	# thorns
@@ -1276,6 +1344,7 @@ func _apply_raw_damage(amount: float, src, dtype: String, quiet: bool = false, i
 func heal(amount: float) -> void:
 	if is_dead:
 		return
+	amount *= maxf(0.0, 1.0 + stat("heal_in"))
 	hp = minf(max_hp, hp + amount)
 
 func _has_ability(ab: String) -> bool:

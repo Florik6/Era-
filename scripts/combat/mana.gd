@@ -46,7 +46,7 @@ static func refused(a) -> void:
 
 ## Mana per second this actor regains right now.
 static func regen_rate(a) -> float:
-	if a.max_mana <= 0.0 or a.statuses.has("exhausted"):
+	if a.max_mana <= 0.0 or a.statuses.has("exhausted") or a.statuses.has("astral_drained"):
 		return 0.0
 	if a.mana_delay_t > 0.0:
 		return 0.0

@@ -59,6 +59,9 @@ const ENEMIES := {
 	"stone_golem": {"name": "Каменный голем", "rig": "golem", "hp": 520, "dmg": 32.0, "lvl": 0, "xp": 0, "team": "summon", "ai": "beast", "speed": 0.85, "body": Color(0.5, 0.43, 0.35), "glow": Color(1.0, 0.7, 0.35), "scale": 1.6, "dtype": "blunt", "res": {"slash": 0.4, "pierce": 0.5, "earth": 0.6}},
 	"bone_knight": {"name": "Рыцарь Погребения", "rig": "humanoid", "weapons": ["sword_steel"], "offhand": "shield_kite", "armor": "bones", "hp": 320, "lvl": 1, "xp": 0, "team": "summon", "ai": "melee", "skeleton": true, "glow": Color(0.45, 0.9, 0.55), "res": {"pierce": 0.4, "dark": 0.8}},
 	"light_sentinel": {"name": "Солнечный страж", "rig": "wraith", "hp": 200, "dmg": 20.0, "lvl": 0, "xp": 0, "team": "summon", "ai": "caster", "spells": ["g_purify_beam"], "speed": 0.7, "body": Color(1.0, 0.95, 0.7, 0.7), "dtype": "light"},
+	# Legendary Arts summons
+	"shadow_clone": {"name": "Теневой двойник", "rig": "humanoid", "weapons": ["sword_iron"], "armor": "", "hp": 40, "lvl": 0, "xp": 0, "team": "summon", "ai": "melee", "cloth": Color(0.12, 0.1, 0.16)},
+	"living_shadow": {"name": "Ожившая тень", "rig": "wraith", "hp": 120, "dmg": 18.0, "lvl": 0, "xp": 0, "team": "summon", "ai": "beast", "speed": 1.1, "body": Color(0.08, 0.05, 0.1, 0.7), "dtype": "dark"},
 	"decoy_image": {"name": "Иллюзия", "rig": "wraith", "hp": 70, "dmg": 0.0, "lvl": 0, "xp": 0, "team": "summon", "ai": "beast", "speed": 0.0, "body": Color(0.6, 0.5, 0.95, 0.45), "dtype": "dark"},
 	"spectral_warrior": {"name": "Призрачный воин", "rig": "humanoid", "weapons": ["sword_steel"], "armor": "bones", "hp": 180, "lvl": 1, "xp": 0, "team": "summon", "ai": "melee", "skeleton": true, "speed": 1.1, "glow": Color(0.45, 0.95, 0.65)},
 	"bone_warrior": {"name": "Костяной воин", "rig": "humanoid", "weapons": ["axe_battle"], "armor": "bones", "hp": 220, "lvl": 1, "xp": 0, "team": "summon", "ai": "melee", "skeleton": true},

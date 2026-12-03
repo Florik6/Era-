@@ -73,6 +73,8 @@ static func deal(att, tgt, info: Dictionary) -> float:
 		return 0.0
 	if att != null and is_instance_valid(att) and not Game.can_damage(att, tgt):
 		return 0.0
+	if not info.get("proc", false) and att != null and is_instance_valid(att) and (att.statuses.has("art_misdirect") or att.statuses.has("art_confused")) and ArtsFX.misses(att):
+		return 0.0
 	var amt: float = info.amount
 	var crit := false
 	if att != null and is_instance_valid(att):
@@ -249,6 +251,9 @@ static func _on_hit(att: Actor, tgt: Actor, dealt: float, info: Dictionary) -> v
 	if att.data == null:
 		return
 	LegendaryArts.on_hit(att, tgt, dealt, info)
+	if not att.statuses.is_empty() or att.has_meta("art_avatar"):
+		ArtsFX.on_hit(att, tgt, dealt, info)
+		ArtsFX.crown_bonus(att, tgt, dealt, info)
 	var cat: String = info.get("cat", "")
 	if cat != "" and not info.get("proc", false):
 		att.gain_mastery(cat, 2.0 + dealt * 0.06)

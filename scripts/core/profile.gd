@@ -44,6 +44,7 @@ var fallen_legends: Array = [] # archive of dead legends (all eras)
 var hall_of_legends: Array = [] # notable living legends carried to history
 var artifacts: Array = []     # items that survive era transitions (stored when left behind)
 var witness := {"relation": 0.0, "met": [], "variant": -1, "hostile": false, "trades": 0}
+var rivals := {}              # Chronicles of Rivals: id -> record (+ "_meta"), kept across eras
 var world_seed := 0
 var arena_best := 0
 var arena_tokens := 0
@@ -87,6 +88,7 @@ func new_character(nm: String, cid: String, female: bool, appearance: Dictionary
 	artifacts = []
 	world_seed = randi() % 900000 + 1000
 	witness = {"relation": 0.0, "met": [], "variant": randi() % 4, "hostile": false, "trades": 0}
+	rivals = {}
 	play_time = 0.0
 	tutorial_done = false
 	hints_shown = {}
@@ -208,7 +210,7 @@ func to_dict() -> Dictionary:
 		"fallen_legends": fallen_legends, "hall_of_legends": hall_of_legends, "artifacts": artifacts, "witness": witness,
 		"world_seed": world_seed, "arena_best": arena_best, "arena_tokens": arena_tokens, "play_time": play_time,
 		"tutorial_done": tutorial_done, "hints_shown": hints_shown, "difficulty": difficulty,
-		"homes": homes, "home_chest": home_chest.to_dict(), "bestiary": bestiary}
+		"homes": homes, "home_chest": home_chest.to_dict(), "bestiary": bestiary, "rivals": rivals}
 
 func from_dict(d: Dictionary) -> void:
 	char = CharData.new()
@@ -229,6 +231,7 @@ func from_dict(d: Dictionary) -> void:
 	hall_of_legends = d.get("hall_of_legends", [])
 	artifacts = d.get("artifacts", [])
 	witness = d.get("witness", witness)
+	rivals = d.get("rivals", {})
 	world_seed = int(d.get("world_seed", 1234))
 	arena_best = int(d.get("arena_best", 0))
 	arena_tokens = int(d.get("arena_tokens", 0))

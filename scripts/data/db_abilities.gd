@@ -102,10 +102,13 @@ static func _normalize_costs(list: Array) -> void:
 		e["mana"] = maxf(1.0, ceilf(pool * lerpf(float(band[0]), float(band[1]), k)))
 
 static func get_ab(id: String) -> Dictionary:
-	return all().get(id, {})
+	var e: Dictionary = all().get(id, {})
+	if e.is_empty() and id.begins_with("lt_"):
+		return DBTechniques.get_t(id)
+	return e
 
 static func has(id: String) -> bool:
-	return all().has(id)
+	return all().has(id) or (id.begins_with("lt_") and DBTechniques.has(id))
 
 static func of_kind(k: String) -> Array:
 	return all().values().filter(func(e): return e.kind == k)

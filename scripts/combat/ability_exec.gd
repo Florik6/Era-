@@ -37,6 +37,8 @@ static func block_reason(a: Actor, id: String, aim := Vector3.ZERO) -> String:
 		return "перезарядка %.1f с" % float(a.skill_cd[id])
 	if a.statuses.has("silenced"):
 		return "безмолвие"
+	if ArtsFX.suppressed(a, e):
+		return "магия подавлена печатью"
 	if e.kind == "weapon" and a.mastery_cat() != e.cat:
 		return "нужно оружие: %s" % ItemDB.CAT_NAMES.get(e.cat, e.cat)
 	var tk := TechKnow.skill_block(a, e)
@@ -94,7 +96,12 @@ static func use(a: Actor, id: String, aim: Vector3) -> bool:
 	if int(e.get("tier", 0)) == 6 and a.is_player:
 		a.data.inv.consume(cataclysm_reagent())
 	a.skill_cd[id] = cooldown(a, e)
-	_start(a, e, aim, spell_power(a, e) if e.kind == "spell" else 1.0, false)
+	var pw: float = spell_power(a, e) if e.kind in ["spell", "technique"] else 1.0
+	if e.kind in ["spell", "technique"]:
+		pw *= ArtsFX.power_mult(a)
+	if e.kind == "technique" and a.is_player:
+		DBTechniques.journal_use(id)
+	_start(a, e, aim, pw, false)
 	return true
 
 ## Healing from the anatomy / healing panel: the chosen injury is treated
@@ -155,10 +162,13 @@ static func _start(a: Actor, e: Dictionary, aim: Vector3, power: float, free: bo
 	var tier: int = int(e.get("tier", 0))
 	var steady: bool = tier >= 5 and a.hook("high_focus") > 0.0
 	var payload := {"anim": anim, "ab": e.id, "steady": steady, "cb": func(): _run(a, e, aim, power, free)}
-	var nm := "spell" if e.kind == "spell" else "skill"
+	var nm := "spell" if e.kind in ["spell", "technique"] else "skill"
 	if ct > 0.06:
 		a.start_action(nm, ct + 0.25, ct / (ct + 0.25), payload)
-		SpellVFX.fx("charge", e, {"a": a, "dur": ct})
+		if e.kind == "technique":
+			ArtsFX.charge(a, e, ct)
+		else:
+			SpellVFX.fx("charge", e, {"a": a, "dur": ct})
 	else:
 		a.start_action(nm, 0.38, 0.3, payload)
 	if tier >= 5:
@@ -202,8 +212,11 @@ static func stamina_cost(a: Actor, e: Dictionary) -> float:
 
 static func mana_cost(a: Actor, e: Dictionary) -> float:
 	var m := float(e.get("mana", 0.0))
+	if e.kind == "technique":
+		return roundf(m * ArtsFX.cost_mult(a, e))
 	if e.kind != "spell":
 		return m
+	m *= ArtsFX.cost_mult(a, e)
 	var tier: int = int(e.tier)
 	if tier <= 2:
 		m *= 1.0 - a.hook("mana_weak")
@@ -227,7 +240,7 @@ static func cooldown(a: Actor, e: Dictionary) -> float:
 	return cd
 
 static func cast_time(a: Actor, e: Dictionary) -> float:
-	var ct := float(e.get("cast", 0.0))
+	var ct := float(e.get("cast", 0.0)) * ArtsFX.cast_mult(a)
 	if e.kind == "spell":
 		if int(e.tier) <= 2:
 			ct *= 1.0 - a.hook("quick_cast")
@@ -351,7 +364,7 @@ static func _center(a: Actor, f: Dictionary, aim: Vector3) -> Vector3:
 static func _info(a: Actor, e: Dictionary, f: Dictionary, power: float) -> Dictionary:
 	var mult := float(f.get("mult", 1.0))
 	var info: Dictionary
-	if f.get("wpn", false) or e.kind != "spell":
+	if f.get("wpn", false) or not e.kind in ["spell", "technique"]:
 		info = Combat.weapon_info(a, mult) if a.data != null or a.kind == "humanoid" else {"amount": a.base_dmg * mult, "dtype": a.natural_dtype, "status": {}}
 		if f.get("school", "") == "best" and a.data != null and a.data.best_school() != "":
 			var bs: String = a.data.best_school()
@@ -359,7 +372,9 @@ static func _info(a: Actor, e: Dictionary, f: Dictionary, power: float) -> Dicti
 			info.school = bs
 	else:
 		var sch: String = e.school
-		info = {"amount": power * mult, "dtype": DBSkills.SCHOOLS[sch].dtype, "school": sch, "melee": false, "knock": 1.0, "status": {}}
+		if sch == "best":
+			sch = a.data.best_school() if a != null and a.data != null and a.data.best_school() != "" else "light"
+		info = {"amount": power * mult, "dtype": str(e.get("dtype", DBSkills.SCHOOLS[sch].dtype)) if e.kind == "technique" else DBSkills.SCHOOLS[sch].dtype, "school": sch, "melee": false, "knock": 1.0, "status": {}}
 		info.tier = "ultimate" if int(e.tier) >= 5 else ("empowered" if a.data != null and a.data.school_level(sch) >= 6 else "normal")
 	info.src = a
 	info.ab = e.id
@@ -479,6 +494,7 @@ static func _component(a: Actor, e: Dictionary, f: Dictionary, aim: Vector3, pow
 		"light_orb": _c_light_orb(a, e, f)
 		"reveal": _c_reveal(a, e, f)
 		"cataclysm": Cataclysm.run(a, e, f, aim, power)
+		_: ArtsFX.run(a, e, f, aim, power)
 
 # ============================================================ components
 static func _c_move(a: Actor, e: Dictionary, f: Dictionary, aim: Vector3, power: float) -> void:
@@ -500,10 +516,9 @@ static func _c_move(a: Actor, e: Dictionary, f: Dictionary, aim: Vector3, power:
 			a.reset_physics_interpolation()
 		SpellVFX.fx("blink_in", e, {"a": a, "from": start})
 	else:
-		# a fast slide: a short tween so walls still stop it (dest is ray-safe)
-		a.apply_status("dashing", 0.2)
-		var tw := a.create_tween()
-		tw.tween_property(a, "global_position", dest, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		# a physical dash through space (move_and_slide stops it at walls)
+		a.apply_status("dashing", 0.3)
+		a.dash_to(dest - start, start.distance_to(dest), Motion.dash_dur(start.distance_to(dest)), "side" if kind == "side" else "charge")
 		SpellVFX.fx("dash", e, {"a": a, "from": start, "to": dest})
 	if float(f.get("mult", 0.0)) > 0.0 or f.has("knock") or f.has("status"):
 		var info := _info(a, e, f, power)
@@ -530,14 +545,19 @@ static func _c_behind(a: Actor, e: Dictionary, f: Dictionary, aim: Vector3) -> v
 	var from := a.global_position
 	var p := t.global_position - t.facing * (1.1 + t.radius())
 	p = Spells._safe_dest(a, p)
-	SpellVFX.fx("blink_out", e, {"a": a})
-	a.global_position = p
-	if a.has_method("reset_physics_interpolation"):
-		a.reset_physics_interpolation()
+	if Motion.can_teleport(a):
+		SpellVFX.fx("blink_out", e, {"a": a})
+		a.global_position = p
+		if a.has_method("reset_physics_interpolation"):
+			a.reset_physics_interpolation()
+		SpellVFX.fx("blink_in", e, {"a": a, "from": from})
+	else:
+		# no spatial magic: a fast physical run around the target
+		a.dash_to(p - from, from.distance_to(p), Motion.dash_dur(from.distance_to(p)), "side")
+		SpellVFX.fx("afterimage", e, {"a": a})
 	var to := t.global_position - p
 	to.y = 0
 	a.face_dir(to.normalized())
-	SpellVFX.fx("blink_in", e, {"a": a, "from": from})
 
 static func _c_melee(a: Actor, e: Dictionary, f: Dictionary, power: float) -> void:
 	var anim := str(f.get("anim", e.get("anim", "slash")))
@@ -690,9 +710,12 @@ static func _c_shadow_dance(a: Actor, e: Dictionary, f: Dictionary, power: float
 			SpellVFX.fx("afterimage", e, {"a": a})
 			var side := Vector3(cos(i * 2.3), 0, sin(i * 2.3))
 			var p := Spells._safe_dest(a, tt.global_position + side * (1.0 + tt.radius()))
-			a.global_position = p
-			if a.has_method("reset_physics_interpolation"):
-				a.reset_physics_interpolation()
+			if Motion.can_teleport(a):
+				a.global_position = p
+				if a.has_method("reset_physics_interpolation"):
+					a.reset_physics_interpolation()
+			else:
+				a.dash_to(p - a.global_position, a.global_position.distance_to(p), 0.12, "side")
 			var to: Vector3 = tt.global_position - p
 			to.y = 0
 			a.face_dir(to.normalized())

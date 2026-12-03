@@ -33,6 +33,7 @@ var tech := {}             # family -> {xp, research}
 var tech_cats := {}        # category -> general knowledge (books, teachers)
 var tech_models := {}      # weapon base id -> {fam, parts, streak, special, shots, examined, identified, compared}
 var tech_skills: Array = []  # Tech Cognition branch
+var techniques: Array = []   # Legendary Arts learnt (kept across eras)
 var tech_pts := 0          # points of cognition
 var tech_mem := {"eras": [0], "schemas": [], "training": [], "maint": []}   # Historical Knowledge Memory
 
@@ -211,6 +212,8 @@ func knows_ability(id: String) -> bool:
 			return has_node(id)
 		"spell":
 			return id in spells
+		"technique":
+			return id in techniques
 	return false
 
 ## Why an ability cannot be learned now ("" = it can).
@@ -220,6 +223,8 @@ func ability_block(id: String) -> String:
 		return "нет такого умения"
 	if knows_ability(id):
 		return "уже изучено"
+	if str(e.kind) == "technique":
+		return DBTechniques.block_learn(self, id)
 	match str(e.kind):
 		"class":
 			if e.cls != class_id:
@@ -264,6 +269,8 @@ func learn_ability(id: String) -> bool:
 	if ability_block(id) != "":
 		return false
 	var e: Dictionary = DBAbilities.get_ab(id)
+	if str(e.kind) == "technique":
+		return DBTechniques.learn(self, id)
 	match str(e.kind):
 		"class":
 			class_pts -= int(e.cost)
@@ -480,7 +487,7 @@ func to_dict() -> Dictionary:
 		"fame": fame, "companion": companion, "injuries": injuries, "pain_until": pain_until,
 		"class_pts": class_pts, "class_skills": class_skills, "spells": spells, "knowledge": knowledge, "ab_page": ab_page,
 		"saved_sets": saved_sets, "favorites": favorites, "vitals": vitals,
-		"tech": tech, "tech_cats": tech_cats, "tech_models": tech_models, "tech_skills": tech_skills, "tech_pts": tech_pts, "tech_mem": tech_mem}
+		"tech": tech, "tech_cats": tech_cats, "tech_models": tech_models, "tech_skills": tech_skills, "tech_pts": tech_pts, "tech_mem": tech_mem, "techniques": techniques}
 
 func from_dict(d: Dictionary) -> void:
 	name = d.get("name", name)
@@ -529,6 +536,7 @@ func from_dict(d: Dictionary) -> void:
 		var mr: Dictionary = tech_models[k]
 		mr["shots"] = int(mr.get("shots", 0))
 	tech_skills = d.get("tech_skills", [])
+	techniques = d.get("techniques", [])
 	tech_pts = int(d.get("tech_pts", 0))
 	tech_mem = d.get("tech_mem", {"eras": [0], "schemas": [], "training": [], "maint": []})
 	for k2 in ["eras", "schemas", "training", "maint"]:

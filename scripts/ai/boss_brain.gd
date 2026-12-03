@@ -16,9 +16,12 @@ var escape_checked := false
 func _init(boss) -> void:
 	b = boss
 
+var retreating := false     # a visible retreat (Chronicles of Rivals) — the brain stops fighting
 var dormant := 0.0          # awakening in its lair: the boss rises, roars, then fights (the hero keeps control)
 
 func tick(delta: float) -> void:
+	if retreating:
+		return
 	if dormant > 0.0:
 		dormant -= delta
 		b.move_input = Vector3.ZERO
@@ -111,7 +114,7 @@ func _check_phase() -> void:
 		b.phase = np
 		_enter_phase(np)
 	# escape (nemesis): strong bosses may flee at low health once
-	if not escape_checked and ratio < 0.15 and b.can_escape and b.boss_id != "chronos_avatar" and Game.world and Game.world.dimension == "":
+	if not escape_checked and ratio < 0.15 and b.can_escape and b.boss_id != "chronos_avatar" and Game.world and Game.world.dimension == "" and not b.has_meta("rival_id"):
 		escape_checked = true
 		if randf() < 0.22 and b.times_escaped < 1:
 			_escape()
@@ -487,8 +490,15 @@ func _do(typ: String, spec: Dictionary, dir: Vector3) -> void:
 		_:
 			BossMoves.run(self, typ, spec, dir)
 
+## Escape: a visible retreat the hero can stop (Rivals); the old instant
+## vanish stays only as a fallback when the Chronicles are switched off.
 func _escape() -> void:
 	b.times_escaped += 1
+	if Rivals.inst != null:
+		var r := Rivals.track(b, "boss")
+		if not r.is_empty() and bool(r.can_retreat):
+			Rivals.inst.begin_retreat(b, r)
+			return
 	Events.banner.emit("%s отступает!" % b.display_name, "Он запомнит эту встречу и вернётся сильнее.", Color(1.0, 0.6, 0.3))
 	MagicFX.blink_out(b, "dark")
 	var mg = VFX.mgr()

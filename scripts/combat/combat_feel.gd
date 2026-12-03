@@ -43,7 +43,20 @@ static func move_style(a) -> Dictionary:
 	if a == null or not is_instance_valid(a):
 		return DEFAULT_MOVE
 	if a.get("data") != null and a.data != null and (a.is_player or a.kind == "humanoid"):
-		return CLASS_MOVE.get(String(a.data.class_id), DEFAULT_MOVE)
+		var base: Dictionary = CLASS_MOVE.get(String(a.data.class_id), DEFAULT_MOVE)
+		if a.is_player:
+			return base
+		# ordinary NPC fighters: a physical dash of their own style (Motion)
+		var st: Array = Motion.npc_style(a)
+		var m := base.duplicate()
+		m.dodge = st[0]
+		m.dist = st[1]
+		m.dur = st[2]
+		if String(a.data.class_id) == "mage" and Motion.can_teleport(a):
+			m.dodge = "blink"           # a trained spatial mage may blink (costs mana)
+			m.dist = 6.0
+			m.dur = 0.2
+		return m
 	return DEFAULT_MOVE
 
 static func weapon_feel(cat: String) -> Dictionary:

@@ -108,6 +108,8 @@ func spare(by) -> void:
 	if brain:
 		brain.on_spared(by)
 	Chronicle.record("mercy", [by, self], {"pos_v3": global_position})
+	if Rivals.inst != null:
+		Rivals.on_spared(self, by)
 	if by.is_player:
 		Profile.unlock("mercy")
 		Events.notify.emit("%s запомнит вашу милость." % display_name, Color(0.8, 1.0, 0.8))
