@@ -426,6 +426,8 @@ static func choose_reaction(a, r: Dictionary) -> String:
 	if bool(r.final):
 		return "last_attack" if "proud" in tr or "reckless" in tr else "rage"
 	var can_flee: bool = bool(r.can_retreat) and int(r.returns) < int(r.max_returns)
+	if a is Boss and Game.world != null and str(Game.world.dimension) != "":
+		can_flee = false          # a closed arena (dungeon, rift): no way out — it fights to the end
 	var allies := 0
 	for o in Game.actors_near(a.global_position, 12.0):
 		if o != a and not o.is_dead and str(o.team) == str(a.team) and o.get("is_player") != true:
@@ -635,6 +637,8 @@ static func _confirm_death(r: Dictionary, pos: Vector3, how: String) -> void:
 	r.death = {"day": Game.game_time, "place": place_at(pos), "how": how}
 	remember(r, "death", {"place": place_at(pos), "how": how})
 	r.known.location = "погиб у «%s»" % place_at(pos)
+	if int(r.encounters) >= 3 or str(r.kind) == "boss" or str(r.career.rank) != "":
+		add_monument(r, pos)
 	_plan_heir(r)
 
 ## Leaving a body unchecked: does he survive? (cunning / cowardly play dead)
@@ -985,7 +989,7 @@ func _intro(a, r: Dictionary) -> void:
 		if Game.player:
 			a.add_aggro(Game.player, 180.0)
 	var line := RivalLines.intro_line(r)
-	VFX.text(a.chest() + Vector3(0, 1.2, 0), line, Color(1.0, 0.85, 0.7), 1.2)
+	VFX.text(a.chest() + Vector3(0, 1.2, 0), line, Color(1.0, 0.85, 0.7), 0.6)
 	Events.notify.emit("%s: %s" % [r.name, line], Color(1.0, 0.8, 0.6))
 	r.last_line = line
 	CombatFeel.punch(0.08, 0.4)
@@ -1120,6 +1124,86 @@ static func _legacy(r: Dictionary, era: int) -> void:
 	order.rel.grudge = 0.0 if friendly else 1.1
 	order.rel.state = rel_state(order)
 	(r.heirs as Array).append(str(order.id))
+	add_monument(r, Vector3(float(r.plan.pos[0]), 0, float(r.plan.pos[1])))
+
+# ------------------------------------------------------------ monuments
+## Famous figures get a monument (a statue on a pedestal, the CC0 «blocky»
+## knight / wizard model turned to stone — see ASSETS_REGISTRY). Monuments
+## stay in the world in later eras: legacy outlives the person.
+const MONUMENT_MODELS := {"knight": "res://assets/thirdparty/vuena_blocky_characters/blocky_03_knight.glb",
+	"wizard": "res://assets/thirdparty/vuena_blocky_characters/blocky_05_wizard.glb"}
+var _mon_nodes := {}
+
+static func add_monument(r: Dictionary, pos: Vector3) -> Dictionary:
+	var mons: Array = meta().get("monuments", [])
+	for m in mons:
+		if str(m.of) == str(r.id):
+			return m
+	var model := "wizard" if str(r.kind) in ["mage", "necromancer"] else "knight"
+	var m2 := {"of": str(r.id), "name": full_name(r), "pos": [pos.x, pos.z], "era": Profile.current_era, "model": model,
+		"friendly": str(r.side) == "ally" or str(r.rel.state) in ["respect", "truce", "trust", "loyalty"]}
+	mons.append(m2)
+	while mons.size() > 12:
+		mons.pop_front()
+	meta().monuments = mons
+	return m2
+
+func _monuments_tick() -> void:
+	var pl = Game.player
+	if pl == null or world == null or world.get("fx_root") == null:
+		return
+	var mons: Array = meta().get("monuments", [])
+	for i in mons.size():
+		var m: Dictionary = mons[i]
+		var key := str(m.of)
+		var p := Vector3(float(m.pos[0]), 0, float(m.pos[1]))
+		var d := Vector2(p.x - pl.global_position.x, p.z - pl.global_position.z).length()
+		var nd = _mon_nodes.get(key)
+		if d < 140.0 and int(m.era) <= Profile.current_era and (nd == null or not is_instance_valid(nd)):
+			_mon_nodes[key] = build_monument(m)
+		elif d > 220.0 and nd != null and is_instance_valid(nd):
+			nd.queue_free()
+			_mon_nodes.erase(key)
+
+static func build_monument(m: Dictionary) -> Node3D:
+	if Game.world == null:
+		return null
+	var root := Node3D.new()
+	Game.world.fx_root.add_child(root)
+	var p := Vector3(float(m.pos[0]), 0, float(m.pos[1]))
+	p.y = Game.world.ground_height(p) if Game.world.has_method("ground_height") else 0.0
+	root.global_position = p
+	var stone := MeshLib.mat(Color(0.58, 0.56, 0.52), 0.0, 0.95)
+	MeshLib.part(root, MeshLib.box(Vector3(1.8, 1.0, 1.8)), stone, Vector3(0, 0.5, 0))
+	MeshLib.part(root, MeshLib.box(Vector3(1.5, 0.2, 1.5)), stone, Vector3(0, 1.1, 0))
+	var path: String = MONUMENT_MODELS.get(str(m.model), MONUMENT_MODELS.knight)
+	if ResourceLoader.exists(path):
+		var ps = load(path)
+		if ps is PackedScene:
+			var statue: Node3D = ps.instantiate()
+			root.add_child(statue)
+			statue.position = Vector3(0, 1.2, 0)
+			statue.scale = Vector3.ONE * 1.25
+			var marble := MeshLib.mat(Color(0.78, 0.76, 0.72) if bool(m.get("friendly", false)) else Color(0.32, 0.3, 0.3), 0.0, 0.8)
+			for mi in statue.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).material_override = marble
+			var aps := statue.find_children("*", "AnimationPlayer", true, false)
+			if not aps.is_empty():
+				var ap: AnimationPlayer = aps[0]
+				var pose := "cheer" if bool(m.get("friendly", false)) else "punch"
+				if ap.has_animation(pose):
+					ap.play(pose)
+					ap.seek(ap.get_animation(pose).length * 0.45, true)
+					ap.pause()          # a statue: one frozen moment
+	var lb := Label3D.new()
+	lb.text = "В память о «%s»" % str(m.name)
+	lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lb.font_size = 42
+	lb.pixel_size = 0.006
+	lb.position = Vector3(0, 0.6, 1.0)
+	lb.modulate = Color(1.0, 0.9, 0.7)
+	root.add_child(lb)
+	return root
 
 # ============================================================ beasts of the ages
 ## Rules for each of the 40 beast bosses (DBBeasts), from what the beast is:
@@ -1172,6 +1256,7 @@ func _process(delta: float) -> void:
 		_trail_t = 0.0
 		_record_trail()
 		_watch_spawned()
+		_monuments_tick()
 	if _t >= 3.0:
 		_t = 0.0
 		tick_world()

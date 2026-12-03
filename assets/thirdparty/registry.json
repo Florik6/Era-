@@ -1,0 +1,100 @@
+{
+ "version": "0.16.0",
+ "note": "Every third-party file in the build. All are CC0 1.0 (public domain); no attribution required, credited anyway.",
+ "resources": [
+  {
+   "id": "rpicster_vfx",
+   "title": "Textures for Particles, Visual Effects, Lights and Lensflares",
+   "author": "Raffaele Picca",
+   "source": "https://github.com/RPicster/Godot-particle-and-vfx-textures",
+   "commit": "9bb6fe7cc50534e171d2093630f3288773c8c865",
+   "license": "CC0-1.0",
+   "license_file": "assets/thirdparty/rpicster_vfx/LICENSE",
+   "format": "PNG 256×256 RGBA (alpha variants of the 1024 originals)",
+   "files": [
+    "assets/thirdparty/rpicster_vfx/effect_1.png",
+    "assets/thirdparty/rpicster_vfx/effect_2.png",
+    "assets/thirdparty/rpicster_vfx/effect_3.png",
+    "assets/thirdparty/rpicster_vfx/effect_4.png",
+    "assets/thirdparty/rpicster_vfx/spotlight_1.png",
+    "assets/thirdparty/rpicster_vfx/spotlight_2.png",
+    "assets/thirdparty/rpicster_vfx/spotlight_3.png",
+    "assets/thirdparty/rpicster_vfx/spotlight_4.png",
+    "assets/thirdparty/rpicster_vfx/spotlight_5.png",
+    "assets/thirdparty/rpicster_vfx/spotlight_6.png",
+    "assets/thirdparty/rpicster_vfx/spotlight_7.png",
+    "assets/thirdparty/rpicster_vfx/spotlight_8.png"
+   ],
+   "used_in": "ArtsFX.tex_flash: spiral contact and vortex (effect_4 swirl), supreme culminations (effect_1/2), avatar fist/hand impacts (effect_3), charge glow (spotlight_1), avatar shatter (spotlight_3), true ascension (spotlight_7), portal discs (effect_4)"
+  },
+  {
+   "id": "kenney_impact_sounds",
+   "title": "Impact Sounds (Kenney), Godot port",
+   "author": "Kenney (kenney.nl); port by Boyquotes",
+   "source": "https://github.com/Boyquotes/kenney-impact-sounds-for-godot",
+   "commit": "999dd1684873f8b020a3aa5b26e713da21688924",
+   "license": "CC0-1.0",
+   "license_file": "assets/thirdparty/kenney_impact_sounds/LICENSE",
+   "format": "OGG → WAV 22050 Hz mono 16-bit (ffmpeg)",
+   "files": [
+    "assets/audio/sfx/k_punch_heavy.wav",
+    "assets/audio/sfx/k_punch_heavy2.wav",
+    "assets/audio/sfx/k_punch_medium.wav",
+    "assets/audio/sfx/k_metal_heavy.wav",
+    "assets/audio/sfx/k_plate_heavy.wav",
+    "assets/audio/sfx/k_stone_heavy.wav",
+    "assets/audio/sfx/k_glass_break.wav",
+    "assets/audio/sfx/k_bell.wav"
+   ],
+   "origin_files": {
+    "k_punch_heavy": "impact_punch_heavy_000.ogg",
+    "k_punch_heavy2": "impact_punch_heavy_002.ogg",
+    "k_punch_medium": "impact_punch_medium_001.ogg",
+    "k_metal_heavy": "impact_metal_heavy_001.ogg",
+    "k_plate_heavy": "impact_plate_heavy_000.ogg",
+    "k_stone_heavy": "impact_mining_003.ogg",
+    "k_glass_break": "impact_glass_heavy_002.ogg",
+    "k_bell": "impact_bell_heavy_001.ogg"
+   },
+   "used_in": "spiral contact, storm palm, lightning claws, avatar strikes, spirit shield blocks, stone hand, avatar / barrier shatter, binding seal"
+  },
+  {
+   "id": "kenney_scifi_sounds",
+   "title": "Sci-Fi Sounds (Kenney), Godot port",
+   "author": "Kenney (kenney.nl); port by Boyquotes",
+   "source": "https://github.com/Boyquotes/kenney-sci-fi-sounds-for-godot",
+   "commit": "c094967fe930c57ddb376f67c75f8aa0296690b7",
+   "license": "CC0-1.0",
+   "license_file": "assets/thirdparty/kenney_scifi_sounds/LICENSE",
+   "format": "OGG → WAV 22050 Hz mono 16-bit (ffmpeg)",
+   "files": [
+    "assets/audio/sfx/k_force_field.wav",
+    "assets/audio/sfx/k_force_field2.wav",
+    "assets/audio/sfx/k_low_boom.wav",
+    "assets/audio/sfx/k_crunch.wav"
+   ],
+   "origin_files": {
+    "k_force_field": "force_field_000.ogg",
+    "k_force_field2": "force_field_003.ogg",
+    "k_low_boom": "low_frequency_explosion_000.ogg",
+    "k_crunch": "explosion_crunch_002.ogg"
+   },
+   "used_in": "rune of absolute defence, ancient spirit shield, supreme culminations (absolute heart, last star, true ascension), titan fist"
+  },
+  {
+   "id": "vuena_blocky_characters",
+   "title": "8 Free Blocky Characters (CC0)",
+   "author": "Vuena",
+   "source": "https://github.com/Vuena/free-low-poly-characters-cc0",
+   "commit": "2c7dcbfcbbc7ebd977e2713c8effc4a635acd363",
+   "license": "CC0-1.0",
+   "license_file": "assets/thirdparty/vuena_blocky_characters/LICENSE.txt",
+   "format": "glTF 2.0 binary (GLB), 22-bone skeleton, 10 animations; palette PNGs extracted by the Godot importer",
+   "files": [
+    "assets/thirdparty/vuena_blocky_characters/blocky_03_knight.glb",
+    "assets/thirdparty/vuena_blocky_characters/blocky_05_wizard.glb"
+   ],
+   "used_in": "Chronicles of Rivals: monuments of famous rivals (a frozen animation pose, stone material) that stay in the world in later eras"
+  }
+ ]
+}

@@ -141,6 +141,45 @@ static func _fade_free(n: Node3D, life: float) -> void:
 	tw.tween_property(n, "scale", Vector3.ONE * 0.01, 0.3)
 	tw.tween_callback(n.queue_free)
 
+## Billboard flash with one of the CC0 particle / VFX textures (see
+## reports/ASSETS_REGISTRY.md): swirl, radial bursts, star glows.
+const TEX_DIR := "res://assets/thirdparty/rpicster_vfx/%s.png"
+static var _tex_mats := {}
+static var tex_flashes := 0
+
+static func tex_mat(nm: String, c: Color) -> StandardMaterial3D:
+	var key := nm + c.to_html()
+	if not _tex_mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = load(TEX_DIR % nm) if ResourceLoader.exists(TEX_DIR % nm) else null
+		m.albedo_color = c
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.no_depth_test = false
+		_tex_mats[key] = m
+	return _tex_mats[key]
+
+static func tex_flash(pos: Vector3, nm: String, size: float, c: Color, life := 0.45, spin := 0.0, grow := 1.6) -> void:
+	if Game.world == null or MagicFX.lod_far(pos):
+		return
+	var mi := MeshInstance3D.new()
+	mi.mesh = MeshLib.quad(Vector2(size, size))
+	mi.material_override = tex_mat(nm, c)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	Game.world.fx_root.add_child(mi)
+	mi.global_position = pos
+	tex_flashes += 1
+	var tw := mi.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3.ONE * grow, life).from(Vector3.ONE * 0.4)
+	if spin != 0.0:
+		tw.tween_property(mi, "rotation:z", spin, life)
+	tw.set_parallel(false)
+	tw.tween_callback(mi.queue_free)
+
 static func _ground(p: Vector3) -> Vector3:
 	return MagicFX.ground_point(p)
 
@@ -222,6 +261,7 @@ static func charge(a, e: Dictionary, dur: float) -> void:
 				s.queue_free())
 	else:
 		_emit(MagicFX.hand_pos(a), {"n": 16, "life": maxf(0.3, dur), "col": c, "size": 0.16, "shape": "sphere", "rad": 0.8, "radial": -7.0, "v0": 0.0, "v1": 0.2, "grav": Vector3.ZERO, "expl": 0.0})
+		tex_flash(MagicFX.hand_pos(a), "spotlight_1", 1.4, c, maxf(0.3, dur), 0.0, 1.2)
 	if int(e.get("tier", 0)) >= 4:
 		MagicFX.ground_rune(a.global_position, str(e.get("vis", {}).get("rune", "sigil")), c, 1.4 + 0.3 * int(e.tier), dur + 0.4, 1.2, 1.0)
 	if e.get("sfx", "") != "":
@@ -275,6 +315,8 @@ static func _spiral_contact(a, e: Dictionary, f: Dictionary, power: float, p: Ve
 	n.global_position = p
 	spiral_sphere(n, size * 1.6, c)
 	_fade_free(n, 0.75)
+	tex_flash(p, "effect_4", 1.6 + size * 3.0, c, 0.6, -TAU)
+	Audio.play_sfx("k_punch_heavy", p, -3.0)
 	var hits := int(f.get("hits", 4))
 	var info := _info(a, e, f, power)
 	info.amount = float(info.amount) / float(hits)
@@ -483,6 +525,7 @@ static func _vortex_burst(a, e: Dictionary, f: Dictionary, power: float, p: Vect
 	n.global_position = p
 	spiral_sphere(n, 0.9, c)
 	_fade_free(n, 0.9)
+	tex_flash(p, "effect_4", float(f.get("r", 3.0)) * 1.6, c, 0.8, -TAU * 1.5)
 	var info := _info(a, e, f, power) if _ok(a) else {"amount": power, "dtype": "energy"}
 	info.amount = float(info.amount) / 5.0
 	for i in 5:
@@ -632,9 +675,11 @@ static func _absolute(a, e: Dictionary, f: Dictionary, aim: Vector3, power: floa
 			big.queue_free()
 		CombatFeel.ultimate_release(p, c)
 		VFX.explosion(p, r, c)
+		tex_flash(p + Vector3(0, 1.5, 0), "effect_1", r * 2.2, c, 0.7)
 		VFX.decal(p, "crack", r * 1.2, 40.0, randf() * TAU)
 		VFX.decal(p, "scorch", r, 40.0, randf() * TAU)
 		Audio.play_sfx("ultimate_boom", p, 2.0)
+		Audio.play_sfx("k_low_boom", p, 0.0)
 		var inf2 := info.duplicate()
 		inf2.amount = float(info.amount) * 0.7
 		for t in _foes(src, p, r):
@@ -677,6 +722,7 @@ static func _gaze_fire(a, e: Dictionary, f: Dictionary, aim: Vector3, power: flo
 		var dps := power * float(f.get("dps", 0.35))
 		black_fire(tt, a, dps, float(f.get("dur", 6.0)))
 		VFX.flash(tt.chest(), Color(0.3, 0.05, 0.4), 0.2, 2.5)
+		tex_flash(tt.chest(), "spotlight_2", 2.2, Color(0.55, 0.15, 0.75), 0.4)
 		Audio.play_sfx("fire_cast", tt.global_position, -4.0)
 		tt.add_aggro(a, 20.0))
 
@@ -998,7 +1044,9 @@ static func _star(a, e: Dictionary, f: Dictionary, aim: Vector3, power: float) -
 			star.queue_free()
 		CombatFeel.ultimate_release(p, c)
 		VFX.explosion(p, r, Color(0.7, 0.3, 1.0))
+		tex_flash(p + Vector3(0, 2.0, 0), "effect_2", r * 2.4, Color(0.8, 0.45, 1.0), 0.8)
 		Audio.play_sfx("catastrophe_boom", p, 2.0)
+		Audio.play_sfx("k_low_boom", p, -2.0)
 		for t in _foes(src, p, r):
 			var inf := info.duplicate()
 			inf.amount = float(info.amount) * 0.8
@@ -1033,6 +1081,7 @@ static func _palm(a, e: Dictionary, f: Dictionary, aim: Vector3, power: float) -
 		inf.hit_pos = t.chest()
 		_hit(a, t, inf)
 		t.apply_status("stun", float(f.get("stun", 0.8)))
+		Audio.play_sfx("k_punch_medium", t.global_position, -3.0)
 		hit_one = t
 		break
 	if hit_one != null and int(f.get("arc", 0)) > 0:
@@ -1057,7 +1106,8 @@ static func _claws(a, e: Dictionary, f: Dictionary, aim: Vector3, power: float) 
 				inf.hit_pos = t.chest()
 				_hit(a, t, inf)
 				if i == n - 1:
-					_knock_from(t, a.global_position, 8.0))
+					_knock_from(t, a.global_position, 8.0)
+					Audio.play_sfx("k_punch_heavy2", t.global_position, -3.0))
 		t0 += float(f.get("interval", 0.14)) * (1.0 - 0.12 * i)
 	Audio.play_sfx("elec_crackle", a.global_position, -4.0)
 
@@ -1480,6 +1530,7 @@ static func _lava_slow(a, e: Dictionary, f: Dictionary, aim: Vector3) -> void:
 # ============================================================== V · illusions and vision
 static func _foresight(a, e: Dictionary, f: Dictionary) -> void:
 	a.apply_status("art_foresight", float(f.get("dur", 8.0)), {"ab": e.id})
+	tex_flash(a.chest() + Vector3(0, 0.5, 0), "spotlight_4", 1.6, Color(1.0, 0.3, 0.35), 0.5)
 	if a.rig != null:
 		var head = a.rig.j.get("head") if a.rig.get("j") != null else null
 		if head != null:
@@ -1600,6 +1651,7 @@ static func _reflect(a, e: Dictionary, f: Dictionary, aim: Vector3) -> void:
 		return
 	var sp := DBAbilities.get_ab(id)
 	stats.reflected += 1
+	tex_flash(MagicFX.hand_pos(a), "spotlight_6", 1.8, _col(e), 0.4)
 	VFX.text(a.chest() + Vector3(0, 1.0, 0), "Отражение: %s" % str(sp.name), _col(e))
 	var pw := AbilityExec.spell_power(a, sp) * float(f.get("pow", 0.8))
 	AbilityExec._run(a, sp, aim, pw, true)
@@ -1823,6 +1875,7 @@ static func _bind(a, e: Dictionary, f: Dictionary, aim: Vector3, power: float) -
 		var an := TAU * float(i) / 4.0
 		VFX.beam(t.chest(), _ground(t.global_position + Vector3(cos(an), 0, sin(an)) * 2.0), _col(e), d, 0.05)
 	Audio.play_sfx("curse_bind", t.global_position, -2.0)
+	Audio.play_sfx("k_bell", t.global_position, -6.0)
 
 static func _suppress(a, e: Dictionary, f: Dictionary, aim: Vector3) -> void:
 	var t = _target(a, aim, float(f.get("rng", 14.0)), 45.0)
@@ -1920,9 +1973,11 @@ static func _limb(a, e: Dictionary, f: Dictionary, aim: Vector3, power: float) -
 		else:
 			VFX.shock(p, r, c, 0.4)
 			VFX.ground_impact(p, r)
+			tex_flash(p + Vector3(0, 0.8, 0), "effect_3", r * 1.8, c, 0.45)
 			VFX.decal(p, "crack", r, 25.0, randf() * TAU)
 			CombatFeel.punch(0.08, 0.3)
 			Audio.play_sfx("impact_heavy", p, 0.0)
+			Audio.play_sfx("k_crunch" if kind == "fist" else "k_stone_heavy", p, -2.0)
 			for tt in _foes(src, p, r):
 				_hit(src, tt, info)
 				_knock_from(tt, p, 10.0)
@@ -2006,6 +2061,7 @@ class Avatar:
 		ArtsFX._knock_from(t, owner_a.global_position, 6.0)
 		VFX.slash(owner_a.chest() + Vector3(0, 1.0, 0), owner_a.facing, 4.0, 120.0, "slash", ArtsFX._col(e))
 		Audio.play_sfx("swing_heavy", t.global_position, -4.0)
+		Audio.play_sfx("k_metal_heavy", t.global_position, -6.0)
 
 	func echo_strike(t) -> void:
 		if strike_cd > 0.6 or t == null or not is_instance_valid(t) or t.is_dead:
@@ -2040,6 +2096,8 @@ class Avatar:
 			share = 1.0 if from_dir.length() < 0.1 or owner_a.facing.dot(from_dir) > 0.2 else 0.0
 		var into := minf(pool, amount * share)
 		pool -= into
+		if front and into > 0.0:
+			Audio.play_sfx("k_plate_heavy", owner_a.global_position, -4.0)
 		if mat != null:
 			mat.albedo_color.a = clampf(0.15 + 0.45 * pool / maxf(1.0, max_pool), 0.1, 0.6)
 		if pool <= 0.0:
@@ -2064,7 +2122,8 @@ static func end_avatar(a, why: String) -> void:
 	if why == "аватар разрушен":
 		stats.avatar_broken += 1
 		VFX.burst(a.chest() + Vector3(0, 1.5, 0), _col(av.e), 30, 0.5)
-		Audio.play_sfx("ice_shatter", a.global_position, 0.0)
+		tex_flash(a.chest() + Vector3(0, 1.2, 0), "spotlight_3", 4.0, _col(av.e), 0.5)
+		Audio.play_sfx("k_glass_break", a.global_position, 0.0)
 		if a.kind != "boss":
 			a.apply_status("stun", 0.6)          # the shattering staggers its owner
 	if why != "" and a.is_player:
@@ -2096,6 +2155,8 @@ static func _avatar(a, e: Dictionary, f: Dictionary, power: float) -> void:
 	stats.avatars += 1
 	VFX.shock(a.global_position, 3.0, _col(e), 0.5)
 	Audio.play_sfx("art_avatar", a.global_position, 0.0)
+	if av.front:
+		Audio.play_sfx("k_force_field2", a.global_position, -2.0)
 	if av.stage == "emperor":
 		CombatFeel.ultimate_release(a.global_position, _col(e))
 
@@ -2321,6 +2382,7 @@ static func _cleanse(a, e: Dictionary, f: Dictionary) -> void:
 static func _rebirth(a, e: Dictionary, f: Dictionary) -> void:
 	var r := float(f.get("r", 10.0))
 	MagicFX.ground_rune(a.global_position, "lotus", _col(e), r, 2.0, 0.6, 1.2)
+	tex_flash(a.chest() + Vector3(0, 1.0, 0), "spotlight_5", 5.0, _col(e), 1.0)
 	var n := 0
 	for t in AbilityExec.allies_in(a, a.global_position, r):
 		if t.is_dead:
@@ -2342,7 +2404,9 @@ static func _rebirth(a, e: Dictionary, f: Dictionary) -> void:
 # ============================================================== IX · space
 static func _blink(a, e: Dictionary, f: Dictionary, aim: Vector3) -> void:
 	var dest := Spells._safe_dest(a, a.global_position + aim * float(f.get("dist", 7.0)))
+	tex_flash(a.chest(), "spotlight_8", 2.0, _col(e), 0.3)
 	Motion.blink(a, dest, "time")
+	tex_flash(a.chest(), "spotlight_8", 2.0, _col(e), 0.35)
 	if float(f.get("invuln", 0.0)) > 0.0:
 		a.apply_status("invuln", float(f.invuln))
 	stats.blinks += 1
@@ -2496,6 +2560,16 @@ static func portal_ring(p: Vector3, r: float, c: Color) -> Node3D:
 	var sp := Spinner.new()
 	sp.rate = Vector3(0, 0, 1.5)
 	ring.add_child(sp)
+	var sw := MeshInstance3D.new()
+	sw.mesh = MeshLib.quad(Vector2(r * 1.9, r * 1.9))
+	var swm := tex_mat("effect_4", c).duplicate() as StandardMaterial3D
+	swm.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+	sw.material_override = swm
+	sw.position = Vector3(0, r + 0.1, 0.02)
+	n.add_child(sw)
+	var sp2 := Spinner.new()
+	sp2.rate = Vector3(0, 0, -2.5)
+	sw.add_child(sp2)
 	return n
 
 static func _portal(a, e: Dictionary, f: Dictionary, aim: Vector3) -> void:
@@ -2686,7 +2760,7 @@ class Barrier:
 			mat.albedo_color.a = clampf(0.08 + 0.3 * pool / maxf(1.0, max_pool), 0.05, 0.4)
 		if pool <= 0.0:
 			VFX.burst(global_position + Vector3(0, radius * 0.5, 0), Color(1.0, 0.9, 0.6), 30, 0.5)
-			Audio.play_sfx("ice_shatter", global_position, 0.0)
+			Audio.play_sfx("k_glass_break", global_position, 0.0)
 			queue_free()
 
 	func covers(t) -> bool:
@@ -2738,6 +2812,7 @@ static func _barrier(a, e: Dictionary, f: Dictionary) -> void:
 	b.add_child(dm)
 	MagicFX.ground_rune(Vector3.ZERO, "sun", Color(1.0, 0.9, 0.55), b.radius, b.life, 0.5, 1.0, b)
 	Audio.play_sfx("art_seal", a.global_position, 0.0)
+	Audio.play_sfx("k_force_field", a.global_position, -2.0)
 
 ## «Тысяча печатей»: trap seals that bind and blow; the rest chain-detonate.
 static func _traps(a, e: Dictionary, f: Dictionary, aim: Vector3, power: float) -> void:
@@ -2848,6 +2923,8 @@ static func _ascend(a, e: Dictionary, f: Dictionary) -> void:
 	var dur := float(f.get("dur", 15.0))
 	a.apply_status("art_ascend", dur, {"mods": {"dmg_pct": 0.3, "taken_pct": -0.2, "speed": 0.1}})
 	CombatFeel.ultimate_release(a.global_position, Color(1.0, 0.85, 0.45))
+	tex_flash(a.chest(), "spotlight_7", 6.0, Color(1.0, 0.85, 0.45), 0.9)
+	Audio.play_sfx("k_low_boom", a.global_position, -4.0)
 	for t in _foes(a, a.global_position, 6.0):
 		_knock_from(t, a.global_position, 10.0)
 		Combat.deal(a, t, {"amount": AbilityExec.spell_power(a, e) * 0.6, "dtype": "energy", "src": a, "proc": true})

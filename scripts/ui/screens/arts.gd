@@ -53,7 +53,7 @@ func refresh() -> void:
 	var d: CharData = Profile.char
 	if d == null:
 		return
-	_list.add_child(UITheme.label("Очки техник: %d из %d  ·  изучено: %d / 100" % [DBTechniques.art_points(d), DBTechniques.art_points_total(d), d.techniques.size()], 18, UITheme.GOLD))
+	_list.add_child(UITheme.label("Очки техник: %d из %d  ·  изучено: %d / 100" % [maxi(0, DBTechniques.art_points(d)), DBTechniques.art_points_total(d), d.techniques.size()], 18, UITheme.GOLD))
 	if _journal:
 		_build_journal(d)
 		return
