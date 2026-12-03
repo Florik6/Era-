@@ -82,8 +82,11 @@ static func run(br, typ: String, spec: Dictionary, dir: Vector3) -> bool:
 			var dest := MagicFX.ground_point(tp)
 			VFX.telegraph(dest, 3.5, 0.9, Color(1.0, 0.3, 0.2))
 			br._later(0.3, func():
-				var tw: Tween = b.create_tween()
-				tw.tween_property(b, "global_position", dest + Vector3(0, 0.1, 0), 0.6).set_trans(Tween.TRANS_QUAD))
+				# a real jump: upward speed and a dash through the air (walls stop it)
+				var to_d: Vector3 = dest - b.global_position
+				to_d.y = 0.0
+				b.velocity.y = 7.5
+				b.dash_to(to_d, to_d.length(), 0.6, "hop"))
 			br._later(0.95, func():
 				VFX.ground_impact(dest, 3.5)
 				VFX.shake(0.35)
@@ -149,8 +152,15 @@ static func run(br, typ: String, spec: Dictionary, dir: Vector3) -> bool:
 					d.display_name = b.display_name
 					d.max_hp = 1.0
 					d.hp = 1.0
-			MagicFX.blink_out(b, "dark")
-			b.global_position = Spells._safe_dest(b, b.global_position + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5)))
+			var side_p: Vector3 = Spells._safe_dest(b, b.global_position + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5)))
+			if Motion.innate_teleport(b):
+				MagicFX.blink_out(b, "dark")
+				b.global_position = side_p
+				b.reset_physics_interpolation()
+			else:
+				var sd: Vector3 = side_p - b.global_position
+				sd.y = 0.0
+				b.dash_to(sd, sd.length(), Motion.dash_dur(sd.length()), "side")
 		"breath":
 			var d3: Vector3 = (tp - b.global_position)
 			d3.y = 0
@@ -192,6 +202,11 @@ static func run(br, typ: String, spec: Dictionary, dir: Vector3) -> bool:
 			b.start_action("skill", 2.0, 0.85, {"anim": "roar"})
 			br._cast(1.9)
 			var up: Vector3 = b.global_position + Vector3(0, 10.0, 0)
+			var spq := Combat.space()
+			if spq:
+				var rq := spq.intersect_ray(PhysicsRayQueryParameters3D.create(b.global_position + Vector3(0, 1.5, 0), up + Vector3(0, 2.0, 0), Actor.LAYER_WORLD | Actor.LAYER_DESTRUCT))
+				if not rq.is_empty():
+					up = (rq.position as Vector3) - Vector3(0, 2.5, 0)      # a roof above: it cannot fly through
 			var land := MagicFX.ground_point(tp)
 			var tw2: Tween = b.create_tween()
 			tw2.tween_property(b, "global_position", up, 0.6).set_ease(Tween.EASE_OUT)
@@ -244,6 +259,7 @@ static func run(br, typ: String, spec: Dictionary, dir: Vector3) -> bool:
 			br._later(1.2, func():
 				var land2 := MagicFX.ground_point(_tpos(br))
 				VFX.telegraph(land2, 3.5, 0.7, Color(0.9, 0.5, 0.25))
+				Motion.burrow_travel(b, land2, 0.65)       # it travels under the ground (a moving mound of earth)
 				br._later(0.7, func():
 					b.global_position = land2
 					if b.rig:

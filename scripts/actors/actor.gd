@@ -74,6 +74,8 @@ var dash_dir := Vector3.ZERO
 var dash_speed := 0.0
 var dash_style := ""
 var _dodge_dist := 5.0
+var _dash_slow := 0          # physics frames a dash made almost no progress (wall / body)
+var _dash_ghost := 0.0
 var move_vel := Vector3.ZERO      # planar velocity with inertia
 var lunge_vel := Vector3.ZERO     # attack step-in impulse
 var counter_t := 0.0              # window after a parry: next attack is a counter
@@ -560,6 +562,17 @@ func _move(delta: float) -> void:
 		v = dash_dir * dash_speed * Motion.profile(dp)
 		move_vel = v * 0.4
 		dash_t -= delta
+		if Motion.body_in_path(self, dash_dir, v.length() * delta + 0.15):
+			dash_t = 0.0          # another body is in the way: stop in front of it
+			v = Vector3.ZERO
+			move_vel = Vector3.ZERO       # no momentum slide into the body afterwards
+			Motion.stats.body_stops += 1
+		_dash_ghost -= delta
+		if dash_speed > 9.0 and _dash_ghost <= 0.0 and rig != null and not MagicFX.lod_far(global_position, self):
+			_dash_ghost = 0.07
+			MagicFX.ghost(self, Color(0.85, 0.85, 0.9, 0.35), 0.25)
+		if dash_t <= 0.0:
+			Motion.dust(self, -dash_dir)
 	elif dodge_t > 0.0:
 		var dpp := 1.0 - dodge_t / maxf(0.05, dodge_total)
 		v = dodge_dir * (float(_dodge_dist) / maxf(0.05, dodge_total)) * Motion.profile(dpp) if dodge_kind != "blink" else Vector3.ZERO
@@ -604,7 +617,7 @@ func _move(delta: float) -> void:
 	lunge_vel = lunge_vel.move_toward(Vector3.ZERO, delta * 60.0)
 	velocity.x = v.x
 	velocity.z = v.z
-	if lod_tier >= 2 and not is_player and Game.world and Game.world.has_method("ground_height"):
+	if lod_tier >= 2 and not is_player and dash_t <= 0.0 and dodge_t <= 0.0 and Game.world and Game.world.has_method("ground_height"):
 		# far away: cheap kinematic step on the terrain, no collision solve
 		global_position += Vector3(v.x, 0.0, v.z) * delta
 		global_position.y = Game.world.ground_height(global_position)
@@ -619,6 +632,14 @@ func _move(delta: float) -> void:
 		else:
 			velocity.y -= gravity * delta
 		move_and_slide()
+		if dash_t > 0.0:
+			# a dash that grinds against a wall ends instead of «sticking»
+			var got := Vector2(get_real_velocity().x, get_real_velocity().z).length()
+			_dash_slow = _dash_slow + 1 if got < Vector2(v.x, v.z).length() * 0.25 else 0
+			if _dash_slow >= 3:
+				dash_t = 0.0
+				move_vel = Vector3.ZERO
+				Motion.stats.wall_stops += 1
 	# world bounds and fall-through guard
 	if Game.world and Game.world.has_method("clamp_to_world"):
 		Game.world.clamp_to_world(self)
@@ -964,18 +985,28 @@ func parry_window() -> float:
 
 ## A physical dash used by abilities and AI: moves through space with a
 ## burst and a decay (Motion.profile), stopped by walls (move_and_slide).
-func dash_to(dir: Vector3, dist: float, dur: float, style := "step") -> void:
+func dash_to(dir: Vector3, dist: float, dur: float, style := "step", stamina_cost := 0.0) -> bool:
 	dir.y = 0.0
 	if dir.length() < 0.01 or dist <= 0.05:
-		return
+		return false
 	if statuses.has("root"):
-		return              # a rooted body cannot slide
+		return false        # a rooted body cannot slide
+	if stamina_cost > 0.0 and max_stamina > 0.0:
+		if stamina < stamina_cost:
+			return false    # too tired: the caller picks another action
+		stamina -= stamina_cost
+	if Motion.blocked_ahead(self, dir.normalized(), 0.7):
+		Motion.stats.refused += 1
+		return false        # a wall right in front: no dash into it
 	dash_dir = dir.normalized()
 	dash_total = maxf(0.08, dur)
 	dash_t = dash_total
 	dash_speed = dist / dash_total
 	dash_style = style
+	_dash_slow = 0
 	Motion.stats.dashes += 1
+	Motion.dust(self, dash_dir)
+	return true
 
 func dodge(dir: Vector3) -> bool:
 	if not can_act() or stamina < 18.0:

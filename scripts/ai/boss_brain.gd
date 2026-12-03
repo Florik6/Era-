@@ -342,10 +342,11 @@ func _do(typ: String, spec: Dictionary, dir: Vector3) -> void:
 			_cast(1.1)
 			_later(0.6, func():
 				var start: Vector3 = b.global_position
-				b.knockback = f2 * (len / 0.35)
-				b.start_action("skill", 0.5, 0.1, {"anim": "thrust"})
-				_later(0.35, func():
-					b.knockback = Vector3.ZERO
+				# a physical rush across the arena (no 40 m/s shove): walls and bodies stop it
+				var cdur := Motion.dash_dur(len) * 1.15
+				b.dash_to(f2, len, cdur, "charge")
+				b.start_action("skill", cdur + 0.15, 0.1, {"anim": "thrust"})
+				_later(cdur, func():
 					_dust_trail(start, b.global_position)
 					for a in Game.actors_near((start + b.global_position) * 0.5, len):
 						if a.is_dead or not Game.is_enemy(b, a):
@@ -419,6 +420,12 @@ func _do(typ: String, spec: Dictionary, dir: Vector3) -> void:
 			var dest: Vector3 = tpos + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
 			if Game.world:
 				dest.y = Game.world.ground_height(dest) + 0.1
+			if not Motion.innate_teleport(b):
+				# no spatial power (a clockwork duelist, a soldier): a fast flanking dash instead
+				var fl: Vector3 = Spells._safe_dest(b, dest) - b.global_position
+				fl.y = 0.0
+				b.dash_to(fl, minf(10.0, fl.length()), Motion.dash_dur(minf(10.0, fl.length())), "side")
+				return
 			var bsch := MagicFX.school_from_color(col)
 			if not (bsch in ["fire", "ice", "lightning", "dark", "time", "energy"]):
 				bsch = "dark"

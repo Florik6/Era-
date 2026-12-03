@@ -201,11 +201,15 @@ func _try_special(t) -> void:
 				else:
 					used = false
 			"blink":
-				if d > 3.0 and d < 16.0:
+				if d > 3.0 and d < 16.0 and Motion.innate_teleport(m):
 					var p: Vector3 = t.global_position + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
 					MagicFX.blink_out(m, "time")
 					m.global_position = Spells._safe_dest(m, p)
+					m.reset_physics_interpolation()
 					MagicFX.blink_in(m, p, "time")
+					Motion.stats.blinks += 1
+				elif d > 3.0 and d < 12.0:
+					_special_pounce(t, false)        # no phase power: it leaps instead
 				else:
 					used = false
 			"regen":
@@ -260,10 +264,14 @@ func _special_pounce(t, ambush: bool) -> void:
 	m.face_dir(to.normalized())
 	if m.rig:
 		m.rig.trigger("attack")
-	var tw: Tween = m.create_tween()
-	tw.tween_property(m, "global_position", dest, 0.25).set_trans(Tween.TRANS_QUAD)
+	# a physical pounce through space (walls and bodies stop it), a little hop
+	var pd: Vector3 = dest - start
+	pd.y = 0.0
+	var pdur := Motion.dash_dur(pd.length())
+	m.velocity.y = 3.5
+	m.dash_to(pd, pd.length(), pdur, "hop")
 	var mm = m
-	m.get_tree().create_timer(0.25, false).timeout.connect(func():
+	m.get_tree().create_timer(pdur, false).timeout.connect(func():
 		if is_instance_valid(mm) and not mm.is_dead and is_instance_valid(t) and not t.is_dead and t.global_position.distance_to(mm.global_position) < 2.6:
 			Combat.deal(mm, t, {"amount": mm.base_dmg * (1.8 if ambush else 1.3), "dtype": str(mm.natural_dtype), "melee": true, "knock": 3.0, "src": mm,
 				"hit_pos": t.chest() + Vector3(0, -0.5 if mm.rig and str(mm.rig.get("plan")) in ["quad", "arach", "insect", "worm"] else 0.2, 0)}))
@@ -280,6 +288,7 @@ func _special_burrow(t) -> void:
 			return
 		var p: Vector3 = t.global_position if is_instance_valid(t) else mm.global_position
 		VFX.telegraph(p, 2.5, 0.5, Color(0.8, 0.5, 0.3))
+		Motion.burrow_travel(mm, p, 0.45)
 		mm.get_tree().create_timer(0.5, false).timeout.connect(func():
 			if not is_instance_valid(mm) or mm.is_dead:
 				return
