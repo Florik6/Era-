@@ -231,6 +231,14 @@ class H:
 				n += 1
 		return n
 
+	## Hardcore wounds as one number: severity, bleeding and healing progress.
+	func wounds_sig() -> float:
+		var v := 0.0
+		if Hardcore.inst != null:
+			for x in Hardcore.inst.list():
+				v += float(x.sev) * 100.0 + float(x.bleed) * 10.0 - float(x.get("heal", 0.0))
+		return v
+
 	func svfx_sum() -> int:
 		if VFX.mgr() == null:
 			return 0
@@ -252,7 +260,7 @@ class H:
 		return {"hp": dummy_hp(), "st": st, "pst": pst, "summons": AbilityExec.world_summons(), "terrain": StoneStructure.spawned, "pos": pl.global_position,
 			"zones": Game.world.zones.size(), "shield": pl.shield_hp, "php": pl.hp, "fx": fx_count(), "art": int(ArtsFX.stats.runs),
 			"blinks": int(Motion.stats.blinks), "marks": ArtsFX.marks.size(), "stam": pl.stamina, "av": ArtsFX.avatar_of(pl) != null,
-			"spawned": fx_spawned, "svfx": svfx_sum(), "objs": art_objects()}
+			"spawned": fx_spawned, "svfx": svfx_sum(), "objs": art_objects(), "inj": wounds_sig(), "max_hp": float(pl.max_hp)}
 
 	func changed(a: Dictionary, b: Dictionary) -> bool:
 		var new_st := false
@@ -265,9 +273,58 @@ class H:
 		for k in a.pst:
 			if not b.pst.has(k) and k == "slow":
 				new_st = true
+		# a heal must beat what the body regains by itself (1 % of max hp)
+		var healed: bool = b.php > a.php + maxf(1.0, float(a.max_hp) * 0.01)
 		return b.hp < a.hp - 0.5 or new_st or b.summons != a.summons or b.terrain != a.terrain or b.pos.distance_to(a.pos) > 0.8 \
-			or b.zones != a.zones or b.shield != a.shield or b.php > a.php + 0.5 or b.blinks != a.blinks or b.marks != a.marks \
-			or b.stam > a.stam + 5.0 or b.av != a.av or b.objs > a.objs
+			or b.zones != a.zones or b.shield != a.shield or healed or b.blinks != a.blinks or b.marks != a.marks \
+			or b.stam > a.stam + 5.0 or b.av != a.av or b.objs > a.objs or absf(float(b.inj) - float(a.inj)) > 0.01
+
+	## What changed between two snapshots, in words (for the per-art report line).
+	func what_changed(a: Dictionary, b: Dictionary) -> Array:
+		var out: Array = []
+		if b.hp < a.hp - 0.5:
+			out.append("урон %.0f" % (a.hp - b.hp))
+		var sts: Array = []
+		for k in b.st:
+			if not a.st.has(k) or float(b.st[k]) > float(a.st[k]) + 0.05:
+				var nm := str(k).lstrip("0123456789")
+				if not nm in sts:
+					sts.append(nm)
+		if not sts.is_empty():
+			out.append("статус цели " + ",".join(sts))
+		var psts: Array = []
+		for k in b.pst:
+			if not a.pst.has(k) or float(b.pst[k]) > float(a.pst[k]) + 0.05:
+				psts.append(str(k))
+		if a.pst.has("slow") and not b.pst.has("slow"):
+			psts.append("-slow")
+		if not psts.is_empty():
+			out.append("статус героя " + ",".join(psts))
+		if b.summons != a.summons:
+			out.append("призыв %d→%d" % [a.summons, b.summons])
+		if b.terrain != a.terrain:
+			out.append("камень/ландшафт")
+		if b.blinks != a.blinks:
+			out.append("телепорт")
+		elif b.pos.distance_to(a.pos) > 0.8:
+			out.append("перемещение %.1f м" % b.pos.distance_to(a.pos))
+		if b.zones != a.zones:
+			out.append("зона")
+		if b.shield != a.shield:
+			out.append("щит")
+		if b.php > a.php + maxf(1.0, float(a.max_hp) * 0.01):
+			out.append("лечение +%.0f" % (b.php - a.php))
+		if b.marks != a.marks:
+			out.append("метка")
+		if b.stam > a.stam + 5.0:
+			out.append("выносливость +%.0f" % (b.stam - a.stam))
+		if b.av != a.av:
+			out.append("аватар")
+		if b.objs > a.objs:
+			out.append("объект техники")
+		if absf(float(b.inj) - float(a.inj)) > 0.01:
+			out.append("рана вылечена")
+		return out
 
 	## One HUD use of the art in cell `cell`: tap, then watch the act (animation),
 	## the art runs (VFX), mana and cool-down; returns the facts.
@@ -300,7 +357,20 @@ class H:
 		await wait(maxf(0.0, total_wait - t1))
 		var s1 := snap()
 		return {"tapped": tapped, "anim": anim, "cd": cd_started, "mana_spent": m0 - m1, "cost": AbilityExec.mana_cost(pl, e),
-			"vfx": s1.fx > s0.fx or s1.art > s0.art or s1.spawned > s0.spawned or s1.svfx > s0.svfx, "effect": changed(s0, s1) or changed(s0, s_mid), "s0": s0, "s1": s1, "runs": int(ArtsFX.stats.runs) + int(AbilityExec.stats.casts) > runs0}
+			"vfx": s1.fx > s0.fx or s1.art > s0.art or s1.spawned > s0.spawned or s1.svfx > s0.svfx, "effect": changed(s0, s1) or changed(s0, s_mid), "s0": s0, "s1": s1, "runs": int(ArtsFX.stats.runs) + int(AbilityExec.stats.casts) > runs0,
+			"what": _merge(what_changed(s0, s_mid), what_changed(s0, s1))}
+
+	func _merge(a: Array, b: Array) -> Array:
+		var out: Array = b.duplicate()
+		for x in a:
+			var key := str(x).split(" ")[0]
+			var have := false
+			for y in out:
+				if str(y).split(" ")[0] == key:
+					have = true
+			if not have:
+				out.append(x)
+		return out
 
 	# ============================================================ the run
 	func _run() -> void:
@@ -720,14 +790,20 @@ class H:
 					d.assign_art(id, cell)
 					pl.skill_cd.clear()
 					pl.global_position += pl.facing.cross(Vector3.UP) * 8.0
-				"lt_crimson_mend", "lt_flesh_mend", "lt_great_rebirth", "lt_healing_dome":
+				"lt_crimson_mend", "lt_great_rebirth", "lt_healing_dome":
 					pl.hp = pl.max_hp * 0.3
+				"lt_flesh_mend":
+					# Hardcore: the art treats a wound (not hit points), so there must be one
+					pl.hp = pl.max_hp * 0.3
+					if Hardcore.inst != null:
+						Hardcore.inst.add_injury("arm_r", "cut", 2, "тест")
 				"lt_strength_return":
 					pl.stamina = 5.0
 					pl.apply_status("slow", 20.0, {"f": 0.5})
 				"lt_forbidden_exchange", "lt_titan_last_will":
 					pl.hp = pl.max_hp
 			await frames(2)
+			pl.combat_t = 0.0          # in a fight, as in real use: no out-of-combat regeneration
 			var r := await hud_use(id, cell)
 			if not r.tapped:
 				tapped_bad.append(id)
@@ -744,6 +820,11 @@ class H:
 				eff = AbilityExec.last_reveal.has(pl.actor_id)
 			if not eff:
 				effect_bad.append(id)
+			var what: Array = r.what
+			if id == "lt_perception_seal" and eff:
+				what.append("раскрытие скрытого")
+			print("ART %s|%s|%s|%s|%.0f/%.0f|%s|%s|%s|%s" % [id, str(e.get("pos", n + 1)), str(e.name), r.anim,
+				r.mana_spent, r.cost, "КД" if r.cd else "-", "VFX" if r.vfx else "-", "; ".join(what), "OK" if eff and r.cd and r.vfx and r.anim != "" else "FAIL"])
 			if id == "lt_astral_emperor" or str(DBTechniques.use_mode(e)).begins_with("переключаемая"):
 				ArtsFX.end_avatar(pl, "")
 		var total := 100 if only == "" else only.split(",").size()
