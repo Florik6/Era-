@@ -47,7 +47,11 @@ class H:
 		await get_tree().create_timer(s, true, false, true).timeout
 	func _ready() -> void:
 		process_mode = Node.PROCESS_MODE_ALWAYS
+		Events.dimension_entered.connect(_on_dim_in)
 		_run()
+	func _on_dim_in(kind) -> void:
+		var pl = Game.world.player
+		print("DIM_ENTER ", kind, " after check #", pass_n + fail_n, " v=", pl.velocity, " scripted=", pl.scripted_move, " move=", tc.move_vec if tc else Vector2.ZERO)
 	func _on_notify(t, _c = null) -> void:
 		notes.append(str(t))
 	func noted(sub: String) -> bool:
@@ -157,15 +161,18 @@ class H:
 		# ---------------------------------------------------------- 3. closed: enemies near
 		var foe = w.spawner.spawn_enemy(DBEras.era(0).enemies[0], rift.global_position + Vector3(4, 0, 2), 1)
 		foe.add_aggro(pl, 60.0)
-		foe.set_physics_process(false)
-		await wait(0.3)
+		foe.apply_status("stun", 3.0)     # keep it at the ring while we walk through
+		await wait(0.5)
 		ck("3) enemies nearby close it, with the reason", rift.rift_block_reason().contains("враги"), rift.rift_block_reason())
 		notes.clear()
 		put(pl, rift.global_position + Vector3(1.0, 0, 0))
 		pl.scripted_move = Vector3(-1, 0, 0)
 		await wait(0.6)
 		pl.scripted_move = Vector3.ZERO
-		ck("…walking through the closed ring says why instead of doing nothing", noted("Разлом закрыт") and w.dimension == "", str(notes))
+		ck("…walking through the closed ring says why instead of doing nothing", noted("Разлом закрыт") and w.dimension == "" and not rift._activating, str(notes))
+		# step away first: once the guard dies the ring opens, and a hero still
+		# drifting inside it would walk straight in
+		put(pl, rift.global_position + Vector3(9.0, 0, 0))
 		foe.die(pl)
 		await wait(0.3)
 		# ---------------------------------------------------------- 4. deep rift: key
@@ -183,6 +190,7 @@ class H:
 		await close_ui()
 		put(pl, rift.global_position + Vector3(2.5, 0, 0))
 		await wait(0.5)
+		ck("…before entering the hero is still in the world", w.dimension == "", w.dimension)
 		var sky_before: Color = (w.env.environment.sky.sky_material as ProceduralSkyMaterial).sky_top_color
 		var world_pos: Vector3 = pl.global_position
 		pl.statuses.erase("invuln")
@@ -191,9 +199,17 @@ class H:
 		ck("5) the touch button enters the rift (no menu, no loading screen)", w.dimension == "forgotten", w.dimension)
 		var dim = w.dim_node
 		var dim_sky: Color = dim.sky_top if dim else Color.BLACK
-		ck("…the hero is in a separate location far from the map", dim != null and pl.global_position.distance_to(world_pos) > 1000.0 and pl.global_position.distance_to(dim.center) < dim.radius + 2.0)
-		var sky_now: Color = (w.env.environment.sky.sky_material as ProceduralSkyMaterial).sky_top_color
-		ck("…the sky and light switch to the dimension", sky_now.is_equal_approx(dim.sky_top) and not sky_now.is_equal_approx(sky_before))
+		# the transfer and the sky blend take a moment: wait for them (≤ 4 s)
+		var sky_now: Color = Color.BLACK
+		var in_loc := false
+		for _i in 40:
+			sky_now = (w.env.environment.sky.sky_material as ProceduralSkyMaterial).sky_top_color
+			in_loc = dim != null and pl.global_position.distance_to(world_pos) > 1000.0 and pl.global_position.distance_to(dim.center) < dim.radius + 2.0
+			if in_loc and sky_now.is_equal_approx(dim.sky_top):
+				break
+			await wait(0.1)
+		ck("…the hero is in a separate location far from the map", in_loc, "%.0f m from the ring, %.1f m from the centre (r %.0f)" % [pl.global_position.distance_to(world_pos), pl.global_position.distance_to(dim.center) if dim else -1.0, dim.radius if dim else 0.0])
+		ck("…the sky and light switch to the dimension", sky_now.is_equal_approx(dim.sky_top) and not sky_now.is_equal_approx(sky_before), "%s vs %s" % [str(sky_now), str(dim.sky_top)])
 		ck("…the rules switch: no weather rain/snow, rift fog profile", not w.weather._rain.emitting and float(w.weather.fog_profile(pl.global_position).begin) >= 40.0)
 		ck("…real 3D content: guardians, chests, traps, a retreat portal", dim.stage_enemies.size() >= 1 and dim._retreat != null)
 		# ---------------------------------------------------------- 6. controls/combat/pickup inside
@@ -210,9 +226,10 @@ class H:
 				break
 		var hp0: float = g.hp if g else 0.0
 		if g:
-			g.global_position = pl.global_position + pl.facing * 1.6
-			g.set_physics_process(false)
+			# (the guardian keeps its physics: hit queries use the spatial grid,
+			# which is refreshed there)
 			for i in 4:
+				g.global_position = pl.global_position + pl.facing * 1.6
 				pl.facing = (g.global_position - pl.global_position).normalized()
 				await tap("attack", 0.45)
 				await wait(0.3)
