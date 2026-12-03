@@ -215,17 +215,7 @@ func _start(type: String, pp: Vector3) -> void:
 			Audio.set_ambient("magic_storm_loop", true)
 			Events.banner.emit("Магическая буря", "Сила заклинаний +25%, мана восстанавливается вдвое быстрее. Берегитесь молний!", Color(0.6, 0.5, 1.0))
 		"cursed_fog":
-			var e2 := _ev("cursed_fog", pp, 150.0)
-			if world.weather and world.weather.has_method("set_override"):
-				world.weather.set_override("cursed_fog", true)
-			mods.spawn = 1.6
-			var fog_pool: Array = world.spawner.suitable(DBEras.era(era).night_enemies)
-			for i in 2 + mini(2, world.spawner.era_progress_levels() / 2):
-				var nid: String = fog_pool[randi() % fog_pool.size()]
-				var m = world.spawner.spawn_enemy(nid, _wild_or_ring(pp, 25.0, 40.0))
-				if m:
-					e2.actors.append(m)
-			Events.banner.emit("Проклятый туман", "Из тумана поднимаются порождения тьмы.", Color(0.5, 0.9, 0.5))
+			start_cursed_fog(_wild_or_ring(pp, 20.0, 35.0))
 		"meteor":
 			var p := _wild_or_ring(pp, 30.0, 60.0)
 			p.y = world.ground_height(p)
@@ -305,6 +295,102 @@ func _start(type: String, pp: Vector3) -> void:
 		"caravan_attack":
 			var q := {"id": "", "objectives": [{"pos": [pp.x + 150.0, pp.z], "from": [pp.x - 20.0, pp.z]}]}
 			start_caravan(q, true)
+
+# ---------------------------------------------------------------- cursed fog
+## «Проклятый туман» belongs to a place: a fog zone (thick only inside it —
+## the clear radius around the camera never closes), a source in its heart
+## guarded by fog spawn, more creatures while the hero is inside. Ends when
+## the hero dispels the source (reward) or after its time (no reward).
+const FOG_ZONE_R := 75.0
+
+func start_cursed_fog(center: Vector3) -> Dictionary:
+	var era := Profile.current_era
+	center.y = world.ground_height(center)
+	var e2 := _ev("cursed_fog", center, 150.0)
+	e2.data.zone_r = FOG_ZONE_R
+	if world.weather and world.weather.has_method("add_mystic_zone"):
+		world.weather.add_mystic_zone(str(e2.id), center, FOG_ZONE_R)
+	var fog_pool: Array = world.spawner.suitable(DBEras.era(era).night_enemies)
+	for i in 2 + mini(2, world.spawner.era_progress_levels() / 2):
+		var nid: String = fog_pool[randi() % fog_pool.size()]
+		var m = world.spawner.spawn_enemy(nid, center + Vector3(randf_range(-9, 9), 0, randf_range(-9, 9)))
+		if m:
+			m.set_meta("fog_spawn", str(e2.id))
+			e2.actors.append(m)
+	var src := EventObject.new()
+	src.kind = "monolith"
+	src.label = "Развеять источник тумана"
+	src.on_use = func(a): _dispel_fog(e2, a)
+	world.poi_root.add_child(src)
+	src.global_position = center
+	e2.data.source = src
+	e2.data.spawn_t = 12.0
+	Events.banner.emit("Проклятый туман", "Из тумана поднимаются порождения тьмы. Источник тумана — в его сердце: развейте его.", Color(0.5, 0.9, 0.5))
+	return e2
+
+## Inside the zone: more creatures (spawn ×1.6) and new fog spawn near the
+## source every 12 s while the hero is close. Outside, the world is normal.
+func _tick_cursed_fog(e: Dictionary, delta: float) -> void:
+	var inside := false
+	if world.player and is_instance_valid(world.player):
+		var d := Vector2(world.player.global_position.x - e.pos.x, world.player.global_position.z - e.pos.z).length()
+		inside = d < float(e.data.get("zone_r", FOG_ZONE_R))
+		if inside and d < 40.0:
+			e.data.spawn_t = float(e.data.get("spawn_t", 12.0)) - delta
+			if float(e.data.spawn_t) <= 0.0 and _alive(e.actors) < 6:
+				e.data.spawn_t = 12.0
+				var fog_pool: Array = world.spawner.suitable(DBEras.era(Profile.current_era).night_enemies)
+				var m = world.spawner.spawn_enemy(fog_pool[randi() % fog_pool.size()], e.pos + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)))
+				if m:
+					m.set_meta("fog_spawn", str(e.id))
+					e.actors.append(m)
+	e.data.inside = inside
+	mods.spawn = 1.6 if inside else 1.0
+	if e.t >= e.dur:
+		_close_cursed_fog(e)
+		_end(e, "Туман рассеялся сам — источник ушёл в землю.")
+
+func _close_cursed_fog(e: Dictionary) -> void:
+	mods.spawn = 1.0
+	if world.weather and world.weather.has_method("remove_mystic_zone"):
+		world.weather.remove_mystic_zone(str(e.id))
+	if world.weather and world.weather.has_method("set_override"):
+		world.weather.set_override("cursed_fog", false)
+	var src = e.data.get("source")
+	if src != null and is_instance_valid(src):
+		src.queue_free()
+
+func _dispel_fog(e: Dictionary, a) -> void:
+	if not e in events:
+		return
+	var src = e.data.get("source")
+	var guards := 0
+	for m in e.actors:
+		if not is_instance_valid(m) or m.is_dead:
+			continue
+		# the fog spawn guards its heart — and follows the hero who comes for it
+		var near_src: bool = src != null and is_instance_valid(src) and m.global_position.distance_to(src.global_position) < 20.0
+		var near_hero: bool = a != null and is_instance_valid(a) and m.global_position.distance_to(a.global_position) < 20.0
+		if near_src or near_hero:
+			guards += 1
+	if guards > 0:
+		if src != null and is_instance_valid(src):
+			src.used = false
+		Events.notify.emit("Источник защищают порождения тумана (%d рядом). Сначала одолейте их." % guards, Color(0.6, 1.0, 0.6))
+		return
+	var p: Vector3 = e.pos
+	VFX.ring(p, 12.0, Color(0.6, 1.0, 0.7), 0.9)
+	Audio.play_sfx("heal", p)
+	var lvl: int = a.level if a != null and a.get("level") != null else 1
+	if a != null and a.has_method("gain_xp"):
+		a.gain_xp(120 + lvl * 15)
+	world.loot.spawn_drop(ItemDB.random_for_era(Profile.current_era, lvl, "event", 0.25), p + Vector3(1.0, 0.3, 0))
+	if a != null and a.get("data") != null:
+		a.data.gold += 40 * (Profile.current_era + 1)
+	e.data.dispelled = true
+	_close_cursed_fog(e)
+	Chronicle.record("fog_dispelled", [a] if a != null else [], {"pos_v3": p, "text": "%s развеял(а) проклятый туман." % (a.display_name if a != null else "Герой")})
+	_end(e, "Источник развеян — туман уходит. Награда получена.")
 
 func blood_moon_active() -> bool:
 	for e in events:
@@ -414,11 +500,7 @@ func _tick_event(e: Dictionary, _delta: float) -> void:
 				Audio.set_ambient("magic_storm_loop", false)
 				_end(e, "Буря утихла.")
 		"cursed_fog":
-			if e.t >= e.dur:
-				mods.spawn = 1.0
-				if world.weather and world.weather.has_method("set_override"):
-					world.weather.set_override("cursed_fog", false)
-				_end(e, "Туман рассеялся.")
+			_tick_cursed_fog(e, _delta)
 		"meteor", "world_boss", "chrono_catastrophe":
 			if e.t > 5.0 and e.actors.size() > 0 and _alive(e.actors) == 0:
 				_end(e, "Угроза устранена.")

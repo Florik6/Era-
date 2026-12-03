@@ -150,6 +150,9 @@ const BASES := {
 	"companion_whistle": {"name": "Свисток зверолова", "era": -1, "slot": "use", "effect": "companion", "stack": true, "value": 150},
 	"mirror_shard": {"name": "Осколок Зеркала Времени", "era": -1, "slot": "use", "effect": "chrono_double", "stack": true, "value": 200},
 	"chrono_shard": {"name": "Осколок Хроноса", "era": -1, "slot": "mat", "stack": true, "value": 50},
+	# opens the deep rifts (Void of Chronos, Future Rift); assembled from four
+	# Chronos shards at any rift, found in conquered rifts and chrono events
+	"chrono_key": {"name": "Хроноключ", "era": -1, "slot": "mat", "stack": true, "value": 180},
 	"iron_ore": {"name": "Руда", "era": -1, "slot": "mat", "stack": true, "value": 4},
 	"herbs": {"name": "Травы", "era": -1, "slot": "mat", "stack": true, "value": 3},
 	"gears": {"name": "Шестерни", "era": -1, "slot": "mat", "stack": true, "value": 8},

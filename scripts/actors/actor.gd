@@ -598,9 +598,14 @@ func _move(delta: float) -> void:
 		var spd := speed()
 		if busy():
 			# a melee swing plants the feet; aiming a bow, a gun or a staff
-			# bolt still lets the body walk — but not run: kiting at full
-			# speed while shooting non-stop left melee foes nothing to answer
-			spd *= RANGED_BUSY_MOVE if is_ranged() else 0.35
+			# bolt still lets the body walk. The hero walks, not runs: kiting
+			# at full speed while shooting non-stop left melee bosses nothing
+			# to answer. NPC casters keep their old footwork (their AI kites
+			# by itself and must be able to keep its distance).
+			if is_ranged():
+				spd *= RANGED_BUSY_MOVE if is_player else 1.0
+			else:
+				spd *= 0.35
 		var target := mi * spd
 		var cur_len := move_vel.length()
 		# hard reversal at speed: a short skid with dust (feels the body's weight)
@@ -1173,6 +1178,11 @@ func apply_status(id: String, dur: float, params: Dictionary = {}) -> void:
 	if id in ["stun", "freeze"] and statuses.has("unstoppable"):
 		return
 	if kind == "boss" and id in ["stun", "freeze", "fear", "stasis", "knockdown"]:
+		# a shield being charged is the boss's open window: any stun or
+		# freeze tears the preparation, whatever its poise does to the stun
+		var bsh = get("shield")
+		if id in ["stun", "freeze"] and bsh != null and bsh.state == BossShield.CHARGING:
+			bsh.interrupt("подготовка сорвана")
 		# poise, diminishing returns and no stun-lock (BossMind.cc_filter)
 		var bm = get("mind")
 		if bm != null:

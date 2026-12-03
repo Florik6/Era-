@@ -23,6 +23,13 @@ const RIFT_KINDS := [["forgotten", "warped_medieval", "chronos"], ["forgotten", 
 	["mechanical", "future_rift", "chronos"], ["future_rift", "chronos", "mechanical"]]
 const RIFT_TIER := {"forgotten": 1, "warped_medieval": 2, "mechanical": 2, "chronos": 3, "future_rift": 3}
 
+## Deep rifts that need a Chronos key.
+const KEY_RIFTS := ["chronos", "future_rift"]
+const KEY_SHARDS := 4
+
+var _near_said := false
+var _block_said_t := 0.0
+
 static func create(p: Dictionary, w) -> Poi:
 	var n := Poi.new()
 	n.data = p
@@ -405,11 +412,25 @@ func rift_kind() -> String:
 func rift_title() -> String:
 	return Dimension.THEMES.get(rift_kind(), {}).get("title", "Разлом")
 
+## Does this rift need a Chronos key (deep rifts), and does the hero have one?
+func needs_key() -> bool:
+	return rift_kind() in KEY_RIFTS and not data.data.get("temporary", false)
+
+func _has_key() -> bool:
+	var pl = world.player
+	return pl != null and is_instance_valid(pl) and pl.data != null and pl.data.inv.count("chrono_key") > 0
+
+func _can_assemble_key() -> bool:
+	var pl = world.player
+	return pl != null and is_instance_valid(pl) and pl.data != null and pl.data.inv.count("chrono_shard") >= KEY_SHARDS
+
 ## Empty string when the rift can be entered, otherwise the reason it is shut.
 func rift_block_reason() -> String:
 	var st := _st()
 	if Game.day() - int(st.get("cleared_day", -99)) < 1 and not data.data.get("temporary", false):
-		return "разлом покорён сегодня и нестабилен до завтра"
+		return "Портал нестабилен — разлом покорён сегодня и откроется завтра"
+	if needs_key() and not _has_key():
+		return "Необходим хроноключ" + (" (можно собрать из %d осколков Хроноса)" % KEY_SHARDS if _can_assemble_key() else " — %d осколка Хроноса собирают ключ" % KEY_SHARDS)
 	if world.dimension != "":
 		return "вы уже в другом измерении"
 	if world.get("mode") != null and world.mode != "world":
@@ -429,7 +450,24 @@ func _rift_danger() -> String:
 	var lvl: int = world.spawner.level_near_player(2) if world.spawner else 1
 	return "Опасность: %s · ур. ~%d" % ["◆".repeat(tier) + "◇".repeat(3 - tier), lvl]
 
+## Approach notice: once per approach the hero is told what this portal is,
+## how dangerous it is and whether / why it is closed.
+func _rift_notice(d: float) -> void:
+	if d > 18.0:
+		_near_said = false
+		return
+	if _near_said or d > 10.0:
+		return
+	_near_said = true
+	var why := rift_block_reason()
+	if why == "":
+		Events.notify.emit("%s · %s — подойдите к кольцу и нажмите «Войти» (или пройдите сквозь него)." % [rift_title(), _rift_danger()], Color(0.85, 0.65, 1.0))
+	else:
+		Events.notify.emit("%s: %s." % [rift_title(), why], Color(0.75, 0.6, 0.85))
+
 func _rift_tick(delta: float, d: float) -> void:
+	_rift_notice(d)
+	_block_said_t -= delta
 	# label: name, danger and access state, refreshed while the hero is near
 	_info_t -= delta
 	if _info_t <= 0.0 and _label:
@@ -440,23 +478,37 @@ func _rift_tick(delta: float, d: float) -> void:
 			_label.modulate = Color(0.85, 0.65, 1.0) if why == "" else Color(0.7, 0.6, 0.75)
 		else:
 			_label.text = data.get("name", "Разлом")
-	# walking through the ring enters it directly (with a short re-entry guard)
-	if not _activating and d < 1.6 and rift_block_reason() == "":
+	# walking through the ring enters it directly (with a short re-entry guard);
+	# a closed ring says why instead of silently letting the hero through
+	if not _activating and d < 1.6:
 		var pl = world.player
 		var v: Vector3 = pl.velocity if pl is CharacterBody3D else Vector3.ZERO
 		if Vector2(v.x, v.z).length() > 0.5:
-			_enter_rift()
+			var why := rift_block_reason()
+			if why == "":
+				_enter_rift()
+			elif _block_said_t <= 0.0 and world.dimension == "":
+				_block_said_t = 4.0
+				Events.notify.emit("Разлом закрыт: %s." % why, Color(0.8, 0.6, 1.0))
+				Audio.play_sfx("error")
 
 func _enter_rift() -> void:
 	if _activating:
 		return
 	var why := rift_block_reason()
 	if why != "":
+		if needs_key() and not _has_key() and _can_assemble_key() and why.begins_with("Необходим"):
+			world.ui.open("dialog", {"title": rift_title(), "text": "Разлом заперт временем. Можно собрать хроноключ из %d осколков Хроноса (есть %d) — ключ откроет проход и рассыплется." % [KEY_SHARDS, world.player.data.inv.count("chrono_shard")],
+				"options": [{"text": "Собрать хроноключ", "cb": func(): assemble_key()}, {"text": "Не сейчас", "cb": func(): pass}]})
+			return
 		Events.notify.emit("Разлом закрыт: " + why + ".", Color(0.8, 0.6, 1.0))
 		Audio.play_sfx("error")
 		return
 	_activating = true
 	var pl = world.player
+	if needs_key():
+		pl.data.inv.consume("chrono_key", 1)
+		Events.notify.emit("Хроноключ вставлен в кольцо и рассыпается: проход открыт.", Color(0.6, 1.0, 0.95))
 	# return point: a few metres in front of the ring, outside the trigger
 	var away: Vector3 = pl.global_position - global_position
 	away.y = 0.0
@@ -479,6 +531,19 @@ func _enter_rift() -> void:
 		if not is_instance_valid(self) or world.dimension != "" or pl.is_dead:
 			return
 		world.enter_dimension(k, {"expedition": true, "poi": data.id, "return_pos": ret, "portal_name": rift_title()}))
+
+## Four Chronos shards → one Chronos key (at any rift).
+func assemble_key() -> bool:
+	var pl = world.player
+	if pl == null or not _can_assemble_key():
+		Events.notify.emit("Нужно %d осколка Хроноса." % KEY_SHARDS, Color(1, 0.6, 0.4))
+		return false
+	pl.data.inv.consume("chrono_shard", KEY_SHARDS)
+	if not pl.data.inv.add(ItemDB.create("chrono_key", 0, 1)):
+		world.loot.spawn_drop(ItemDB.create("chrono_key", 0, 1), pl.global_position)
+	Audio.play_sfx("craft" if Audio.has_method("has_sfx") and Audio.has_sfx("craft") else "coin")
+	Events.notify.emit("Собран хроноключ.", Color(0.6, 1.0, 0.95))
+	return true
 
 func _altar() -> void:
 	world.ui.open("altar", {"altar": self, "station": "altar"})

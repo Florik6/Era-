@@ -12,6 +12,7 @@ var global_cd := 2.0
 var casting := false
 var spin_t := 0.0
 var escape_checked := false
+var _phase_t := 0.0
 
 func _init(boss) -> void:
 	b = boss
@@ -36,6 +37,12 @@ func tick(delta: float) -> void:
 	var mind = b.mind
 	if mind != null:
 		mind.tick(delta)
+	# the health thresholds are watched even while the boss is stunned: a
+	# broken shell or a staggered boss still changes phase on time
+	_phase_t -= delta
+	if _phase_t <= 0.0:
+		_phase_t = 0.2
+		_check_phase()
 	if not b.can_act():
 		b.move_input = Vector3.ZERO
 		return
@@ -43,7 +50,6 @@ func tick(delta: float) -> void:
 	if think_t <= 0.0:
 		think_t = mind.think_interval() if mind != null else 0.3
 		_pick_target()
-		_check_phase()
 		if mind != null and target != null:
 			mind.think()
 	if target == null or not is_instance_valid(target):

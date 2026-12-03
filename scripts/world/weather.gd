@@ -14,6 +14,20 @@ const FOG_SCALE := 0.24
 ## Hard ceiling for the combined atmosphere (weather + cursed fog + night):
 ## nearby enemies, attacks and roads must always stay visible.
 const MAX_FOG := 0.0026
+## Distance fog (FACTIONS & RIFTS rework). Depth fog instead of exponential:
+## nothing closer than `begin` metres to the camera is fogged at all (the
+## camera sits 10–25 m from the hero), opacity grows linearly to `max` at
+## FOG_END and never goes above the cap of the chosen mode. Light mode halves
+## the opacity and pushes the clear radius out; «off» disables fog entirely.
+const FOG_END := 235.0
+const FOG_MAX := {"clear": 0.10, "cloudy": 0.13, "rain": 0.18, "storm": 0.22, "fog": 0.32, "snow": 0.2, "wind": 0.08}
+const FOG_BEGIN := {"clear": 48.0, "cloudy": 45.0, "rain": 38.0, "storm": 36.0, "fog": 32.0, "snow": 38.0, "wind": 50.0}
+const MODE_CAP := [0.0, 0.18, 0.36]
+const MODE_BEGIN_ADD := [0.0, 15.0, 0.0]
+## A mystic (cursed) fog belongs to a place, not to the whole map: inside
+## its zone the clear radius shrinks to MYSTIC.begin (threats within it stay
+## fully visible) and the fog thickens towards the zone's edge.
+const MYSTIC := {"begin": 16.0, "end": 95.0, "max": [0.0, 0.3, 0.5]}
 const SUN := {"clear": 1.0, "cloudy": 0.78, "rain": 0.62, "storm": 0.48, "fog": 0.72, "snow": 0.8, "wind": 0.95}
 
 var current := "clear"
@@ -38,6 +52,11 @@ var _indoor_t := 0.0
 var _indoor := false
 var _amb := {}
 var _fog_cur := 0.0
+var _fog_begin := 48.0
+var _fog_end := FOG_END
+var _mystic_k := 0.0
+## id -> {"pos": Vector3, "r": float} (cursed fog of world events, rifts…)
+var mystic_zones := {}
 var _rng := RandomNumberGenerator.new()
 
 func setup(world_env: WorldEnvironment, era_i: int) -> void:
@@ -287,32 +306,85 @@ func fog_base() -> float:
 		base += 0.006
 	return base
 
+## Mystic fog zones: an event registers its place; the fog is thick only there.
+func add_mystic_zone(id: String, pos: Vector3, r: float) -> void:
+	mystic_zones[id] = {"pos": pos, "r": maxf(10.0, r)}
+	_apply_fog(0.5)
+
+func remove_mystic_zone(id: String) -> void:
+	mystic_zones.erase(id)
+
+## 1 deep inside a mystic zone, 0 outside, a smooth band near the edge.
+func mystic_factor(p: Vector3) -> float:
+	var best := 0.0
+	for id in mystic_zones:
+		var z: Dictionary = mystic_zones[id]
+		var d := Vector2(p.x - z.pos.x, p.z - z.pos.z).length()
+		var r: float = z.r
+		best = maxf(best, clampf((r - d) / (r * 0.3), 0.0, 1.0))
+	# the old global override (saves from before the rework) acts as a zone
+	# that follows the hero, with the same near-clear rule
+	if overrides.has("cursed_fog") and mystic_zones.is_empty():
+		best = 1.0
+	return best
+
+## The fog the camera gets at point `p` for the current settings:
+## {begin, end, max, mystic} — max is the opacity at the far edge.
+func fog_profile(p: Vector3) -> Dictionary:
+	var mode: int = 0 if (not Settings.fog_enabled or Settings.fog_level <= 0) else clampi(Settings.fog_level, 1, 2)
+	if mode == 0:
+		return {"begin": FOG_END, "end": FOG_END + 1.0, "max": 0.0, "mystic": 0.0}
+	var in_dim := _in_dimension()
+	var begin: float = (40.0 if in_dim else float(FOG_BEGIN.get(current, 45.0))) + MODE_BEGIN_ADD[mode]
+	var end: float = 200.0 if in_dim else FOG_END
+	var mx: float = 0.16 if in_dim else float(FOG_MAX.get(current, 0.1)) + clampf((float(DBEras.era(era).fog_base) - 0.003) * 15.0, 0.0, 0.04)
+	var dn0 = day_night if day_night != null else (Game.world.day_night if Game.world and Game.world.get("day_night") else null)
+	if dn0 != null and dn0.has_method("light_factor") and dn0.light_factor() < 0.4:
+		mx *= 0.75   # darkness already limits view; don't stack thick fog on top
+	if mode == 1:
+		mx *= 0.5
+	mx = minf(mx, MODE_CAP[mode])
+	var m := 0.0 if in_dim else mystic_factor(p)
+	if m > 0.0:
+		begin = lerpf(begin, MYSTIC.begin, m)
+		end = lerpf(end, MYSTIC.end, m)
+		mx = lerpf(mx, float(MYSTIC.max[mode]), m)
+	return {"begin": begin, "end": end, "max": mx, "mystic": m}
+
+## Fog opacity at distance `d` from the camera for a profile (tests, HUD).
+static func fog_amount(prof: Dictionary, d: float) -> float:
+	var span: float = maxf(1.0, float(prof.end) - float(prof.begin))
+	return float(prof.max) * clampf((d - float(prof.begin)) / span, 0.0, 1.0)
+
 func _apply_fog(k: float) -> void:
 	if env == null or env.environment == null:
 		return
 	var en := env.environment
-	# Godot's exponential fog is strong: scale the (already capped) setting so the
-	# heaviest fog still keeps the hero, roads and nearby enemies clearly visible.
 	var in_dim := _in_dimension()
-	var dens := Settings.fog_value(0.004 if in_dim else fog_base()) * FOG_SCALE
-	var dn0 = day_night if day_night != null else (Game.world.day_night if Game.world and Game.world.get("day_night") else null)
-	if dn0 != null and dn0.has_method("light_factor") and dn0.light_factor() < 0.4:
-		dens *= 0.7   # darkness already limits view; don't stack thick fog on top
-	dens = minf(dens, MAX_FOG)
-	if en.fog_mode != Environment.FOG_MODE_EXPONENTIAL:
-		en.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	_fog_cur = lerpf(_fog_cur, dens, k)
-	en.fog_enabled = _fog_cur > 0.0001
+	var tgt := _target()
+	var prof := fog_profile(tgt.global_position if tgt else Vector3.ZERO)
+	if en.fog_mode != Environment.FOG_MODE_DEPTH:
+		en.fog_mode = Environment.FOG_MODE_DEPTH
+	# smooth in and out: weather changes, entering or leaving a mystic zone
+	_fog_cur = lerpf(_fog_cur, float(prof.max), k)
+	_fog_begin = lerpf(_fog_begin, float(prof.begin), k)
+	_fog_end = lerpf(_fog_end, float(prof.end), k)
+	_mystic_k = lerpf(_mystic_k, float(prof.mystic), k)
+	en.fog_enabled = _fog_cur > 0.002
 	en.fog_density = _fog_cur
+	en.fog_depth_begin = _fog_begin
+	en.fog_depth_end = maxf(_fog_begin + 1.0, _fog_end)
+	en.fog_depth_curve = 1.0
 	en.fog_sky_affect = 0.35
 	en.fog_aerial_perspective = 0.0
+	en.fog_height_density = 0.0
 	if in_dim:
 		return
 	var c: Color = DBEras.era(era).fog_color
 	if is_raining():
 		c = c.lerp(Color(0.55, 0.58, 0.62), 0.6)
-	if overrides.has("cursed_fog"):
-		c = Color(0.45, 0.62, 0.42)
+	if _mystic_k > 0.01:
+		c = c.lerp(Color(0.45, 0.62, 0.42), _mystic_k)
 	var lf := 1.0
 	var dn = day_night if day_night != null else (Game.world.day_night if Game.world and Game.world.get("day_night") else null)
 	if dn != null and dn.has_method("light_factor"):

@@ -345,6 +345,9 @@ func _complete() -> void:
 		var sh := ItemDB.create("chrono_shard", 0, 1)
 		sh.qty = 1 + era / 2
 		w.loot.spawn_drop(sh, center + Vector3(1.5, 0, 0))
+		# a conquered shallow rift leaves a Chronos key — the way into the deep ones
+		if not kind in Poi.KEY_RIFTS:
+			w.loot.spawn_drop(ItemDB.create("chrono_key", 0, 1), center + Vector3(0, 0, 1.5))
 		var ess := ItemDB.create("spirit_essence", 0, 1)
 		if not ess.is_empty():
 			ess.qty = 2 + era / 2

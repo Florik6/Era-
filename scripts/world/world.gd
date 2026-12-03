@@ -792,12 +792,18 @@ func enter_dungeon(id: String, opts: Dictionary = {}) -> BeastDungeon:
 
 func _track_rift_pick(a, it: Dictionary) -> void:
 	if a == player and dimension != "":
-		_rift_picked.append(it.uid)
+		# stackable loot merges into an existing stack (its uid disappears):
+		# remember base and quantity too, so a death still takes it back
+		_rift_picked.append({"uid": it.get("uid", 0), "base": str(it.get("base", "")), "qty": int(it.get("qty", 1))})
 
 func _lose_rift_loot() -> String:
 	var n := 0
-	for uid in _rift_picked:
+	for rec in _rift_picked:
+		var uid = rec.uid if rec is Dictionary else rec
 		if not player.data.inv.remove(uid).is_empty():
+			n += 1
+		elif rec is Dictionary and str(rec.base) != "" and player.data.inv.count(str(rec.base)) > 0:
+			player.data.inv.consume(str(rec.base), mini(int(rec.qty), player.data.inv.count(str(rec.base))))
 			n += 1
 	_rift_picked.clear()
 	return "\nДобыча разлома потеряна: %d предм." % n if n > 0 else ""

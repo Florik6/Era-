@@ -249,9 +249,14 @@ class H:
 		var d_ice: float = p1 - sh.pool
 		ck("3) the counter element (ice) hits the shield twice as hard (%.0f vs %.0f)" % [d_ice, d_slash], absf(d_ice - 2.0 * d_slash) < 0.01)
 		if sh.state == BossShield.ACTIVE:
+			# the shield's own rule is checked: the break itself must not stun.
+			# (A blow this heavy would also crack the boss's poise — that is
+			# the poise rule, so it is kept out of this check.)
+			if boss.get("mind") != null:
+				boss.mind.poise_immune = 5.0
 			Combat.deal(pl, boss, {"amount": (sh.pool + 50.0) * 3.0, "dtype": "fire", "melee": false})
 		ck("…enough damage breaks it", sh.state == BossShield.BROKEN and not sh.visual_present())
-		ck("…the boss is exposed (+30% damage taken) but keeps fighting", boss.statuses.has("exposed") and boss.can_act())
+		ck("…the boss is exposed (+30% damage taken) but keeps fighting", boss.statuses.has("exposed") and boss.can_act(), "%s phase=%d" % [str(boss.statuses.keys()), int(boss.phase)])
 		var hp3b: float = boss.hp
 		Combat.deal(pl, boss, {"amount": 50.0, "dtype": "fire", "melee": false})
 		ck("…damage goes straight to health again", boss.hp < hp3b)
@@ -264,7 +269,7 @@ class H:
 		await rwait(0.3)
 		boss.apply_status("stun", 1.5)
 		await rwait(0.3)
-		ck("4) a stun during preparation cancels it (no shield)", sh.state == BossShield.COOLDOWN and not sh.visual_present() and int(sh.stats.interrupted) >= 1)
+		ck("4) a stun during preparation cancels it (no shield)", sh.state == BossShield.COOLDOWN and not sh.visual_present() and int(sh.stats.interrupted) >= 1, "state=%s st=%s" % [str(sh.state), str(boss.statuses.keys())])
 		# 5. phase change
 		sh.t = 0.01
 		boss.statuses.erase("stun")
