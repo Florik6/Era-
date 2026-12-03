@@ -23,7 +23,8 @@ var class_pts := 1         # class points: one per character level
 var class_skills: Array = []   # learned class skills (DBAbilities)
 var spells: Array = []     # learned new spells (DBAbilities)
 var knowledge := {}        # "know_<spell>" (mentor), "tome_<spell>" (book), "trial_<school>", "mentor_<school>"
-var ab_page := 0           # prepared page shown on the HUD (0 / 1)
+var ab_page := 0           # panel shown on the HUD: 0 / 1 = weapon sets, 2 = «Техники»
+var arts_slots: Array = ["", "", "", ""]   # the «Техники» panel: learnt arts, not tied to a weapon
 var saved_sets := {}       # name -> {cat: {"0": [...], "1": [...]}}
 var favorites: Array = []
 var pain_until := 0.0      # game time until which pain relief halves injury penalties
@@ -133,8 +134,75 @@ func page_slots(cat: String, page: int) -> Array:
 func slot_count() -> int:
 	return 4 if "cm_rune_memory" in class_skills else 3
 
+## Number of HUD buttons of the panel shown now (the «Техники» panel has 4).
+func page_slot_count() -> int:
+	return 4 if ab_page == ARTS_PAGE else slot_count()
+
+const ARTS_PAGE := 2
+const PAGE_NAMES := ["Набор 1", "Набор 2", "Техники"]
+
+## A learnt Legendary Art (or Shinobi art) that goes on the «Техники» panel.
+func is_art_id(id: String) -> bool:
+	return (id.begins_with("lt_") and id in techniques) or (id.begins_with("sh_") and id in shinobi)
+
+## The «Техники» panel: every learnt art can sit there, whatever the weapon.
+func art_panel() -> Array:
+	while arts_slots.size() < 4:
+		arts_slots.append("")
+	for i in arts_slots.size():
+		if str(arts_slots[i]) != "" and not is_art_id(str(arts_slots[i])):
+			arts_slots[i] = ""
+	return arts_slots
+
+## Put a learnt art into cell `i` of the «Техники» panel (it leaves any other
+## cell of the panel). Returns "" or the reason it is refused.
+func assign_art(id: String, i: int) -> String:
+	if i < 0 or i >= 4:
+		return "ячейка недоступна"
+	var p := art_panel()
+	if id != "":
+		if not is_art_id(id):
+			return "техника не изучена"
+		var e: Dictionary = DBAbilities.get_ab(id)
+		if str(e.get("type", "active")) != "active":
+			return "пассивная техника действует сама — кнопка не нужна"
+		for q in p.size():
+			if p[q] == id:
+				p[q] = ""
+	p[i] = id
+	return ""
+
+## Where an art sits on the panels: [] or ["Техники", cell] / ["Набор 2", cell].
+func art_place(id: String) -> Array:
+	var p := art_panel()
+	for i in p.size():
+		if p[i] == id:
+			return [ARTS_PAGE, i]
+	for k in slots:
+		var arr: Array = slots[k]
+		for i in arr.size():
+			if arr[i] == id:
+				return [1 if str(k).ends_with("#1") else 0, i, str(k)]
+	return []
+
+## On learning: the art takes the first free cell of the «Техники» panel.
+## Returns the cell (0–3) or -1 when the panel is full (the hero chooses then).
+func auto_assign_art(id: String) -> int:
+	if not is_art_id(id) or str(DBAbilities.get_ab(id).get("type", "active")) != "active":
+		return -1
+	var p := art_panel()
+	if id in p:
+		return p.find(id)
+	for i in p.size():
+		if p[i] == "":
+			p[i] = id
+			return i
+	return -1
+
 ## Slots shown on the HUD right now (page 0 is auto-filled with defaults).
 func active_slots(cat: String) -> Array:
+	if ab_page == ARTS_PAGE:
+		return art_panel()
 	if ab_page == 1:
 		var p1: Array = page_slots(cat, 1)
 		for i in p1.size():
@@ -150,6 +218,8 @@ func knows_slot_id(id: String, cat: String) -> bool:
 
 ## Put an ability into a slot. Returns "" or the reason it is refused.
 func set_slot(cat: String, page: int, i: int, id: String) -> String:
+	if page == ARTS_PAGE:
+		return assign_art(id, i)
 	var s := page_slots(cat, page)
 	if i < 0 or i >= slot_count():
 		return "ячейка недоступна"
@@ -185,13 +255,18 @@ func save_set(nm: String) -> void:
 	var d := {}
 	for k in slots:
 		d[k] = (slots[k] as Array).duplicate()
+	d["@arts"] = art_panel().duplicate()
 	saved_sets[nm] = d
 
 func load_set(nm: String) -> bool:
 	if not saved_sets.has(nm):
 		return false
 	for k in saved_sets[nm]:
-		slots[k] = (saved_sets[nm][k] as Array).duplicate()
+		if k == "@arts":
+			arts_slots = (saved_sets[nm][k] as Array).duplicate()
+			art_panel()
+		else:
+			slots[k] = (saved_sets[nm][k] as Array).duplicate()
 	return true
 
 # ------------------------------------------------------------ abilities
@@ -502,7 +577,7 @@ func to_dict() -> Dictionary:
 		"class_pts": class_pts, "class_skills": class_skills, "spells": spells, "knowledge": knowledge, "ab_page": ab_page,
 		"saved_sets": saved_sets, "favorites": favorites, "vitals": vitals,
 		"tech": tech, "tech_cats": tech_cats, "tech_models": tech_models, "tech_skills": tech_skills, "tech_pts": tech_pts, "tech_mem": tech_mem, "techniques": techniques,
-		"shinobi": shinobi, "shinobi_ctrl": shinobi_ctrl, "shinobi_train": shinobi_train}
+		"arts_slots": arts_slots, "shinobi": shinobi, "shinobi_ctrl": shinobi_ctrl, "shinobi_train": shinobi_train}
 
 func from_dict(d: Dictionary) -> void:
 	name = d.get("name", name)
@@ -553,6 +628,17 @@ func from_dict(d: Dictionary) -> void:
 	tech_skills = d.get("tech_skills", [])
 	techniques = d.get("techniques", [])
 	shinobi = d.get("shinobi", [])
+	if d.has("arts_slots"):
+		arts_slots = d.arts_slots
+	else:
+		# saves made before the «Техники» panel (0.16.0): every learnt active art
+		# was learnt but often had no free cell — put them on the panel now
+		arts_slots = ["", "", "", ""]
+		for id in techniques + shinobi:
+			auto_assign_art(str(id))
+	art_panel()
+	if ab_page < 0 or ab_page > ARTS_PAGE:
+		ab_page = 0
 	shinobi_ctrl = d.get("shinobi_ctrl", {})
 	shinobi_train = d.get("shinobi_train", {})
 	tech_pts = int(d.get("tech_pts", 0))

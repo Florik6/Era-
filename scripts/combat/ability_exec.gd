@@ -31,12 +31,17 @@ static func block_reason(a: Actor, id: String, aim := Vector3.ZERO) -> String:
 	var e: Dictionary = DBAbilities.get_ab(id)
 	if e.is_empty() or e.type != "active":
 		return "это не активное умение"
+	if (e.get("fx", []) as Array).is_empty():
+		push_error("ERA dev error: ability «%s» has no effect" % id)
+		return "ошибка разработки: у умения нет игрового эффекта"
 	if a.data != null and not a.data.knows_ability(id):
 		return "умение не изучено"
 	if a.skill_cd.has(id):
-		return "перезарядка %.1f с" % float(a.skill_cd[id])
+		return "способность восстанавливается — %d с" % ceili(float(a.skill_cd[id]))
+	if a.statuses.has("stun") or a.statuses.has("freeze") or a.statuses.has("stasis"):
+		return "невозможно использовать во время %s" % ("оглушения" if a.statuses.has("stun") else ("заморозки" if a.statuses.has("freeze") else "стазиса"))
 	if a.statuses.has("silenced"):
-		return "безмолвие"
+		return "безмолвие: умения недоступны"
 	if ArtsFX.suppressed(a, e):
 		return "магия подавлена печатью"
 	if str(e.get("sys", "")) == "shinobi":
@@ -51,9 +56,9 @@ static func block_reason(a: Actor, id: String, aim := Vector3.ZERO) -> String:
 	var st := stamina_cost(a, e)
 	var mn := mana_cost(a, e)
 	if a.stamina < st:
-		return "недостаточно выносливости"
+		return "недостаточно выносливости: требуется %d" % int(st)
 	if a.mana < mn:
-		return "недостаточно маны (%d / %d)" % [int(a.mana), int(mn)]
+		return "недостаточно маны: требуется %d (есть %d)" % [int(mn), int(a.mana)]
 	var rounds := Ammo.ability_rounds(a, e)
 	if rounds > 0:
 		if a.reload_t > 0.0 and a.ammo <= 0:
@@ -70,7 +75,9 @@ static func block_reason(a: Actor, id: String, aim := Vector3.ZERO) -> String:
 		if r != "":
 			return r
 	if _needs_target(e) and _pick_target(a, e, aim if aim.length() > 0.01 else a.facing) == null:
-		return "нет цели"
+		return "выберите цель: рядом нет подходящей"
+	if e.kind == "technique" and not ArtsFX.target_comp(e).is_empty() and ArtsFX.pick_target(a, e, aim) == null:
+		return "выберите цель: повернитесь к противнику (до %d м)" % int(float(ArtsFX.target_comp(e).get("rng", ArtsFX.TARGET_COMPS[str(ArtsFX.target_comp(e).c)][0])))
 	return ""
 
 static func use(a: Actor, id: String, aim: Vector3) -> bool:

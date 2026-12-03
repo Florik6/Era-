@@ -16,11 +16,14 @@ var _current_tab := 0
 var _sub := {}            # tab name -> current sub tab
 
 func build() -> void:
-	make_frame("Восхождение силы")
+	make_frame("Способности")
 	var top := HBoxContainer.new()
 	content.add_child(top)
-	top.add_child(UITheme.button("Легендарные техники", func(): manager.open("arts"), 48, 280))
-	top.add_child(UITheme.button("Искусства шиноби", func(): manager.open("shinobi"), 48, 260))
+	var lt := UITheme.button("ЛЕГЕНДАРНЫЕ ТЕХНИКИ (%d)" % player_data().techniques.size(), func(): manager.open("arts"), 52, 340)
+	lt.name = "open_arts"
+	top.add_child(lt)
+	if DBShinobi.enabled:
+		top.add_child(UITheme.button("Искусства шиноби", func(): manager.open("shinobi"), 48, 260))
 	_tabs = TabContainer.new()
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(_tabs)
@@ -339,12 +342,12 @@ func _set_tab(d: CharData) -> Control:
 	var top := HBoxContainer.new()
 	outer.add_child(top)
 	top.add_child(UITheme.label("Оружие: %s" % ItemDB.CAT_NAMES.get(cat, cat), 20, UITheme.GOLD, "title"))
-	for pg in 2:
-		var b := UITheme.button("Страница %d%s" % [pg + 1, " •" if d.ab_page == pg else ""], func():
+	for pg in 3:
+		var b := UITheme.button("%s%s" % [CharData.PAGE_NAMES[pg], " •" if d.ab_page == pg else ""], func():
 			d.ab_page = pg
 			refresh(), 56, 170)
 		top.add_child(b)
-	outer.add_child(UITheme.wrap_label("Страница 1 заполняется сама; страницу 2 собирайте под задачу. Кнопка «⇄» на экране переключает страницы. Менять набор можно только вне боя.", 16))
+	outer.add_child(UITheme.wrap_label("Набор 1 заполняется сам; Набор 2 собирайте под задачу; «Техники» — изученные легендарные техники (4 ячейки, не зависят от оружия). Кнопка «⇄» на экране переключает панели. Наборы меняются только вне боя.", 16))
 	var locked := _in_combat()
 	if locked:
 		outer.add_child(UITheme.label("Идёт бой — набор менять нельзя.", 18, UITheme.BAD, "bold"))
@@ -356,8 +359,10 @@ func _set_tab(d: CharData) -> Control:
 		if not id in pool:
 			pool.append(id)
 	var page := d.ab_page
-	var slots: Array = d.page_slots(cat, page) if page == 1 else d.auto_slots(cat)
-	for i in d.slot_count():
+	if page == CharData.ARTS_PAGE:
+		pool = (d.techniques + d.shinobi).filter(func(x): return d.is_art_id(str(x)))
+	var slots: Array = d.art_panel() if page == CharData.ARTS_PAGE else (d.page_slots(cat, page) if page == 1 else d.auto_slots(cat))
+	for i in d.page_slot_count():
 		var row := HBoxContainer.new()
 		outer.add_child(row)
 		var l := UITheme.label("Ячейка %d" % (i + 1), 20, UITheme.TEXT, "bold")
@@ -380,7 +385,7 @@ func _set_tab(d: CharData) -> Control:
 		var idx := i
 		ob.item_selected.connect(func(k):
 			var id: String = ob.get_item_metadata(k)
-			var arr: Array = d.page_slots(cat, page) if page == 1 else d.slots_for(cat)
+			var arr: Array = d.art_panel() if page == CharData.ARTS_PAGE else (d.page_slots(cat, page) if page == 1 else d.slots_for(cat))
 			for q in arr.size():
 				if q != idx and arr[q] == id and id != "":
 					arr[q] = ""
@@ -422,6 +427,10 @@ func _heal_tab(d: CharData) -> Control:
 	for e in DBAbilities.school_spells("heal"):
 		if e.id in d.spells and int(e.tier) < 6:
 			heals.append(e)
+	# Legendary Arts that treat a chosen wound («Восстановление плоти»)
+	for tid in ["lt_flesh_mend"]:
+		if tid in d.techniques:
+			heals.append(DBTechniques.get_t(tid))
 	var list := VBoxContainer.new()
 	var injuries: Array = Hardcore.inst.list() if Hardcore.inst else []
 	if injuries.is_empty():
@@ -452,6 +461,6 @@ func _heal_tab(d: CharData) -> Control:
 			hb.add_child(b)
 		list.add_child(p)
 	if heals.is_empty():
-		list.add_child(UITheme.wrap_label("Заклинания исцеления не изучены (школа «Исцеление»).", 17, UITheme.TEXT_DIM))
+		list.add_child(UITheme.wrap_label("Заклинания исцеления и лечебные техники не изучены.", 17, UITheme.TEXT_DIM))
 	outer.add_child(UITheme.scroll(list))
 	return outer

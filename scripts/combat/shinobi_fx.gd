@@ -56,6 +56,12 @@ static func run(a, e: Dictionary, f: Dictionary, aim: Vector3, power: float) -> 
 		"s_mist": _mist(a, e, f)
 		"s_air_bullets": _air_bullets(a, e, f, aim, power)
 		"s_steam_trail": _steam_trail(a, e, f, aim, power)
+		_:
+			# no handler: a development error, said out loud (never a silent «use»)
+			stats["missing"] = int(stats.get("missing", 0)) + 1
+			push_error("ERA dev error: no effect handler for component «%s» of «%s»" % [str(f.c), str(e.get("id", "?"))])
+			if a != null and is_instance_valid(a) and a.get("is_player") == true:
+				Events.notify.emit("Ошибка разработки: у «%s» нет обработчика эффекта «%s»" % [str(e.get("name", "?")), str(f.c)], Color(1.0, 0.4, 0.4))
 
 static func _info(a, e, f, power) -> Dictionary:
 	return ArtsFX._info(a, e, f, power)

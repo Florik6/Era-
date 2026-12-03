@@ -18,6 +18,7 @@ func _ready() -> void:
 	Chronicle.clear()
 	Profile.new_character("Ученик теней", "mage", false, {"skin": 1, "hair": 1, "hair_color": 1, "beard": 1, "cloth": 0})
 	TechKnow.debug_master_all(Profile.char)
+	DBShinobi.enabled = true
 	Profile.world_seed = 171717
 	Profile.current_era = 0
 	Settings.cinematics = 0

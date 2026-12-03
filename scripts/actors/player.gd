@@ -18,6 +18,9 @@ var _reload_hold := -1.0   # touch: holding «Перезарядка» on an ene
 var _step_t := 0.0
 var _aura_t := 0.0
 var _last_cat := ""
+var _queued_slot := -1     # a skill pressed during another action fires right after it
+var _queued_t := 0.0
+var _queued_aim := Vector3.ZERO
 
 func _ready() -> void:
 	is_player = true
@@ -25,6 +28,8 @@ func _ready() -> void:
 	actor_id = "player"
 	if data == null:
 		data = Profile.char
+	if not Events.notify.is_connected(_count_note):
+		Events.notify.connect(_count_note)
 	display_name = data.name
 	kind = "humanoid"
 	base_speed = 5.6
@@ -74,6 +79,71 @@ func _physics_process(delta: float) -> void:
 			data.auto_slots(cat)
 	super._physics_process(delta)
 
+## A press on skill button `i` of the panel shown now. Every refusal is
+## explained on screen (nothing happens silently); a press made during
+## another action (an attack swing) is kept for half a second and fires
+## right after it.
+func press_slot(i: int, aim: Vector3) -> bool:
+	var s: Array = data.active_slots(mastery_cat())
+	var id: String = str(s[i]) if i < s.size() else ""
+	if id == "":
+		if data.ab_page == CharData.ARTS_PAGE:
+			Events.notify.emit("Ячейка пуста — назначьте технику: Персонаж → Способности → Легендарные техники", Color(0.9, 0.8, 0.45))
+		return false
+	if is_dead:
+		return false
+	if not can_act():
+		var st := "оглушения" if statuses.has("stun") else ("заморозки" if statuses.has("freeze") else "стазиса")
+		Events.notify.emit("%s: невозможно использовать во время %s" % [_ab_name(id), st], Color(0.9, 0.6, 0.45))
+		Audio.play_sfx("error")
+		return false
+	if skill_cd.has(id):
+		Events.notify.emit("%s: способность восстанавливается — %d с" % [_ab_name(id), ceili(float(skill_cd[id]))], Color(0.9, 0.8, 0.45))
+		Audio.play_sfx("error")
+		return false
+	if busy():
+		_queued_slot = i
+		_queued_t = 0.5
+		_queued_aim = aim
+		return false
+	var n0 := _notes
+	var ok := use_slot(i, aim)
+	if ok:
+		_record("skill", id)
+	elif _notes == n0:
+		# no system explained the refusal: say it here
+		Events.notify.emit("%s: сейчас применить нельзя" % _ab_name(id), Color(0.9, 0.8, 0.45))
+		Audio.play_sfx("error")
+	return ok
+
+var _notes := 0
+func _count_note(_t = "", _c = Color.WHITE) -> void:
+	_notes += 1
+
+static func _ab_name(id: String) -> String:
+	var e: Dictionary = DBAbilities.get_ab(id)
+	if not e.is_empty():
+		return str(e.name)
+	var sp := DBSkills.spell(id)
+	if not sp.is_empty():
+		return str(sp.get("name", id))
+	return str(DBSkills.find_skill(id).get("name", id))
+
+## «⇄»: Набор 1 → Набор 2 → Техники. An empty manual set is skipped; the
+## «Техники» panel is offered as soon as an art is learnt.
+func next_page() -> void:
+	var order := [0, 1, CharData.ARTS_PAGE]
+	var cur: int = order.find(data.ab_page)
+	for step in range(1, 4):
+		var p: int = order[(cur + step) % order.size()]
+		if p == 1 and data.page_slots(mastery_cat(), 1).all(func(x): return str(x) == ""):
+			continue
+		if p == CharData.ARTS_PAGE and data.techniques.is_empty() and data.shinobi.is_empty():
+			continue
+		data.ab_page = p
+		break
+	Events.notify.emit("Панель умений: %s" % CharData.PAGE_NAMES[data.ab_page], Color(0.7, 0.8, 1.0))
+
 func _read_input(delta: float) -> void:
 	var tc = Game.world.touch if Game.world else null
 	var mv := Vector2.ZERO
@@ -108,16 +178,20 @@ func _read_input(delta: float) -> void:
 	if Input.is_action_just_pressed("dodge") or (tc != null and tc.consume("dodge")):
 		if dodge(dir if dir.length() > 0.1 else facing):
 			_record("dodge")
-	for i in data.slot_count():
+	for i in data.page_slot_count():
 		var act := "skill%d" % (i + 1)
 		if (InputMap.has_action(act) and Input.is_action_just_pressed(act)) or (tc != null and tc.consume(act)):
-			var a2 := aim if manual_aim else auto_aim(dir)
-			var s: Array = data.active_slots(mastery_cat())
-			if use_slot(i, a2):
-				_record("skill", s[i])
+			press_slot(i, aim if manual_aim else auto_aim(dir))
+	if _queued_slot >= 0:
+		_queued_t -= delta
+		if not busy() and can_act():
+			var qi := _queued_slot
+			_queued_slot = -1
+			press_slot(qi, _queued_aim)
+		elif _queued_t <= 0.0:
+			_queued_slot = -1
 	if (InputMap.has_action("skill_page") and Input.is_action_just_pressed("skill_page")) or (tc != null and tc.consume("skill_page")):
-		data.ab_page = 1 - data.ab_page
-		Events.notify.emit("Страница умений %d" % (data.ab_page + 1), Color(0.7, 0.8, 1.0))
+		next_page()
 	if Input.is_action_just_pressed("interact") or (tc != null and tc.consume("interact")):
 		do_interact()
 	if Input.is_action_just_pressed("swap") or (tc != null and tc.consume("swap")):

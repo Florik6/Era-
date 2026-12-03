@@ -187,6 +187,26 @@ static func _ground(p: Vector3) -> Vector3:
 static func _target(a, aim: Vector3, rng: float, cone := 50.0):
 	return Spells._target(a, aim, rng, cone)
 
+## Components that act only on a chosen target (nothing to do without one):
+## [default range, cone]. A technique built on one is refused BEFORE any mana
+## is spent when no valid target is in front («Выберите цель»).
+const TARGET_COMPS := {"a_gaze_fire": [16.0, 30.0], "a_prison": [10.0, 45.0], "a_expose": [18.0, 50.0], "a_bind": [12.0, 45.0],
+	"a_suppress": [14.0, 45.0], "a_soul_link": [14.0, 45.0], "a_gap": [14.0, 50.0]}
+
+static func target_comp(e: Dictionary) -> Dictionary:
+	for f in e.get("fx", []):
+		if TARGET_COMPS.has(str(f.c)):
+			return f
+	return {}
+
+## The target a target-only technique would take now (null = none).
+static func pick_target(a, e: Dictionary, aim: Vector3):
+	var f := target_comp(e)
+	if f.is_empty():
+		return null
+	var dd: Array = TARGET_COMPS[str(f.c)]
+	return _target(a, aim if aim.length() > 0.01 else a.facing, float(f.get("rng", dd[0])), float(dd[1]))
+
 static func _knock_from(t, from: Vector3, k: float) -> void:
 	if t.kind == "boss" or t._no_knock():
 		return

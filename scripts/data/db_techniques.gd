@@ -20,10 +20,10 @@ class_name DBTechniques
 const GROUPS := [
 	{"id": "spiral", "name": "Спиральная энергия", "school": "air", "dtype": "energy", "col": Color(0.45, 0.82, 1.0), "anim": "palm", "sfx": "art_spiral", "rune": "wind"},
 	{"id": "flame", "name": "Особое пламя", "school": "fire", "dtype": "fire", "col": Color(0.42, 0.12, 0.55), "anim": "seal", "sfx": "art_blackfire", "rune": "fire"},
-	{"id": "storm", "name": "Молниевые техники", "school": "lightning", "dtype": "lightning", "col": Color(0.62, 0.78, 1.0), "anim": "palm", "sfx": "art_chirp", "rune": "storm"},
-	{"id": "elements", "name": "Вода, ветер и земля", "school": "earth", "dtype": "earth", "col": Color(0.4, 0.75, 0.9), "anim": "seal", "sfx": "art_tide", "rune": "stone"},
-	{"id": "illusion", "name": "Иллюзии и особое зрение", "school": "dark", "dtype": "dark", "col": Color(0.85, 0.25, 0.35), "anim": "seal", "sfx": "art_mirror", "rune": "sigil"},
-	{"id": "seal", "name": "Клоны, призывы и печати", "school": "dark", "dtype": "dark", "col": Color(0.75, 0.6, 1.0), "anim": "seal", "sfx": "art_seal", "rune": "sigil"},
+	{"id": "storm", "name": "Молнии", "school": "lightning", "dtype": "lightning", "col": Color(0.62, 0.78, 1.0), "anim": "palm", "sfx": "art_chirp", "rune": "storm"},
+	{"id": "elements", "name": "Стихии", "school": "earth", "dtype": "earth", "col": Color(0.4, 0.75, 0.9), "anim": "seal", "sfx": "art_tide", "rune": "stone"},
+	{"id": "illusion", "name": "Иллюзии", "school": "dark", "dtype": "dark", "col": Color(0.85, 0.25, 0.35), "anim": "seal", "sfx": "art_mirror", "rune": "sigil"},
+	{"id": "seal", "name": "Клоны и призывы", "school": "dark", "dtype": "dark", "col": Color(0.75, 0.6, 1.0), "anim": "seal", "sfx": "art_seal", "rune": "sigil"},
 	{"id": "avatar", "name": "Энергетические аватары", "school": "light", "dtype": "energy", "col": Color(0.55, 0.45, 1.0), "anim": "channel", "sfx": "art_avatar", "rune": "sun"},
 	{"id": "life", "name": "Некромантия и восстановление", "school": "necro", "dtype": "dark", "col": Color(0.85, 0.2, 0.3), "anim": "seal", "sfx": "art_pulse", "rune": "bone"},
 	{"id": "space", "name": "Пространственные техники", "school": "spacetime", "dtype": "time", "col": Color(0.55, 1.0, 0.9), "anim": "seal", "sfx": "teleport", "rune": "clock"},
@@ -112,6 +112,30 @@ static func of_group(gi: int) -> Array:
 		if int(_all[id].group) == gi:
 			out.append(_all[id])
 	return out
+
+## How a technique is applied (the menu shows it; the HUD press follows it).
+static func use_mode(e: Dictionary) -> String:
+	if str(e.get("school", "")) == "heal" and str(e.id) == "lt_flesh_mend":
+		return "лечение выбранной раны"
+	var cs: Array = (e.get("fx", []) as Array).map(func(f): return str(f.c))
+	if not ArtsFX.target_comp(e).is_empty():
+		return "по цели перед героем"
+	for c in cs:
+		if c in ["a_avatar", "a_crown", "a_crown_elem", "a_ascend", "a_carapace", "a_titan_will"]:
+			return "переключаемая форма (держится, тратит ману)"
+		if c in ["a_clone", "a_decoy", "a_pact", "summon", "a_construct", "a_awaken"]:
+			return "призыв / союзный объект"
+		if c in ["a_blink", "a_return", "a_recall", "a_portal", "a_gate", "a_leap", "a_dash_hit", "a_pocket"]:
+			return "перемещение"
+		if c in ["a_barrier", "a_ward", "a_wall", "a_reflect", "a_mirrors", "a_orbit"]:
+			return "защитный режим"
+		if c in ["zone", "a_blackzone", "a_seal_area", "a_traps", "a_maze", "a_sigil", "a_star", "a_skypierce", "a_lava_slow", "a_mark"]:
+			return "область на земле (у цели или впереди)"
+		if c in ["a_hot", "a_mend", "a_rebirth", "a_cleanse", "a_dome_vis"]:
+			return "лечение / восстановление"
+		if c in ["buff", "a_imbue", "a_foresight", "a_exchange", "a_overview", "reveal"]:
+			return "мгновенное усиление"
+	return "мгновенное действие (прицел — направление героя)"
 
 static func name_of(id: String) -> String:
 	return str(get_t(id).get("name", id))
@@ -538,6 +562,15 @@ static func learn(d: CharData, id: String, a = null, source := "self") -> bool:
 		return false
 	d.techniques.append(id)
 	journal_add(id, source)
+	# the learnt art takes a free cell of the «Техники» panel at once
+	var cell := d.auto_assign_art(id)
+	if d == Profile.char and str(get_t(id).get("type", "active")) == "active":
+		if cell >= 0 and d.techniques.size() == 1:
+			d.ab_page = CharData.ARTS_PAGE          # the very first art: show its panel right away
+		if cell >= 0:
+			Events.notify.emit("«%s» на панели «Техники», ячейка %d (кнопка ⇄ на экране)" % [name_of(id), cell + 1], Color(0.6, 0.9, 1.0))
+		else:
+			Events.notify.emit("«%s» изучена. Панель «Техники» занята — назначьте её в меню техник" % name_of(id), Color(0.9, 0.8, 0.45))
 	if id == "lt_beast_pact" and not d.knowledge.has("pact_wolf"):
 		d.knowledge["pact_wolf"] = true
 	return true

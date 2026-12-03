@@ -316,10 +316,10 @@ func _process(delta: float) -> void:
 		var any := false
 		for sid in slots:
 			any = any or String(sid) != ""
-		buttons.skill_page.visible = pl.data != null and (any or pl.data.ab_page == 1)
+		buttons.skill_page.visible = pl.data != null and (any or pl.data.ab_page != 0 or not pl.data.techniques.is_empty() or not pl.data.shinobi.is_empty())
 		for i in 4:
 			var nm := "skill%d" % (i + 1)
-			var vis: bool = i < slots.size() and String(slots[i]) != "" and (i < 3 or pl.data.slot_count() >= 4)
+			var vis: bool = i < slots.size() and String(slots[i]) != "" and (i < 3 or pl.data.page_slot_count() >= 4)
 			if not vis and buttons[nm].held:
 				buttons[nm].held = false
 				buttons[nm].finger = -1
@@ -356,6 +356,7 @@ func _draw() -> void:
 		var badge := ""
 		var cd_frac := 0.0
 		var enabled := true
+		var mana_txt := ""
 		match b:
 			"attack":
 				icon = Icons.for_weapon(pl.weapon_cat()) if live else "sword"
@@ -403,7 +404,9 @@ func _draw() -> void:
 				icon = "swap"
 				ring = Color(0.7, 0.8, 1.0, 0.9)
 				if live and pl.data:
-					badge = "%d" % (pl.data.ab_page + 1)
+					badge = ["1", "2", "Т"][clampi(pl.data.ab_page, 0, 2)]
+					if pl.data.ab_page == CharData.ARTS_PAGE:
+						ring = Color(0.55, 0.85, 1.0, 0.95)
 			"companion":
 				icon = "paw"
 				if live:
@@ -420,9 +423,12 @@ func _draw() -> void:
 					var sk := DBSkills.find_skill(id)
 					icon = Icons.for_skill(id)
 					var total: float = spd.get("cd", sk.get("cd", 1.0))
-					cd_frac = pl.cooldown_of(id) / maxf(0.1, total)
 					var ae: Dictionary = DBAbilities.get_ab(id)
 					if not ae.is_empty():
+						total = AbilityExec.cooldown(pl, ae)
+					cd_frac = clampf(pl.cooldown_of(id) / maxf(0.1, total), 0.0, 1.0)
+					if not ae.is_empty():
+						mana_txt = "%d" % int(AbilityExec.mana_cost(pl, ae)) if AbilityExec.mana_cost(pl, ae) >= 1.0 else ""
 						ring = SpellVFX.col(ae) if ae.kind == "spell" else Color(1.0, 0.75, 0.4, 0.9)
 						enabled = pl.mana >= AbilityExec.mana_cost(pl, ae) and pl.stamina >= float(ae.get("stamina", 0.0))
 						if int(ae.get("tier", 0)) >= 5:
@@ -447,6 +453,24 @@ func _draw() -> void:
 				var a := -PI * 0.5 + TAU * minf(cd_frac, 0.999) * float(i) / steps
 				pts.append(c + Vector2(cos(a), sin(a)) * (r - 3.0))
 			draw_colored_polygon(pts, _a(Color(0, 0, 0, 0.55)))
+		if mana_txt != "":
+			# the mana price under the button (grey when the pool cannot pay it)
+			var mw := _font.get_string_size(mana_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 14)
+			var mp := c + Vector2(-r * 0.62 - mw.x * 0.5, r * 0.62 + 5.0)
+			draw_rect(Rect2(mp - Vector2(4, 14), mw + Vector2(8, 4)), _a(Color(0, 0, 0, 0.6)))
+			draw_string(_font, mp, mana_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, _a(Color(0.55, 0.75, 1.0, 0.95) if enabled else Color(0.6, 0.6, 0.6, 0.8)))
+		if cd_frac > 0.03 and b.begins_with("skill") and b != "skill_page" and live:
+			var idx2 := int(b.substr(5)) - 1
+			var sid: String = slots[idx2] if idx2 < slots.size() else ""
+			var left: float = pl.cooldown_of(sid)
+			if left >= 1.0:
+				var ct := "%d" % ceili(left)
+				var cw := _font.get_string_size(ct, HORIZONTAL_ALIGNMENT_CENTER, -1, 20)
+				draw_string(_font, c + Vector2(-cw.x * 0.5, 7.0), ct, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, 0.95))
+		if b == "skill_page" and live and pl.data:
+			var pn: String = CharData.PAGE_NAMES[clampi(pl.data.ab_page, 0, 2)]
+			var pw := _font.get_string_size(pn, HORIZONTAL_ALIGNMENT_CENTER, -1, 14)
+			draw_string(_font, c + Vector2(-pw.x * 0.5, -r - 6.0), pn, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, _a(Color(0.8, 0.9, 1.0, 0.95)))
 		if badge != "":
 			var bp := c + Vector2(r * 0.62, r * 0.62)
 			draw_circle(bp, 13.0, _a(Color(0, 0, 0, 0.75)))

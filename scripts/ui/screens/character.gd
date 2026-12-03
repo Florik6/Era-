@@ -13,7 +13,7 @@ func build() -> void:
 	tabs.add_child(UITheme.button("Обзор", func(): _show("overview"), 52, 180))
 	tabs.add_child(UITheme.button("Здоровье", func(): _show("health"), 52, 180))
 	tabs.add_child(UITheme.button("Снаряжение", func(): manager.open("inventory"), 52, 180))
-	tabs.add_child(UITheme.button("Навыки", func(): manager.open("skills"), 52, 160))
+	tabs.add_child(UITheme.button("Способности", func(): manager.open("skills"), 52, 190))
 	_body = VBoxContainer.new()
 	_body.add_theme_constant_override("separation", 10)
 	var sc := UITheme.scroll(_body)

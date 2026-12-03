@@ -376,6 +376,8 @@ static func block_train(d: CharData, id: String) -> String:
 ## One training session: game hours pass, mana is spent, progress grows.
 ## Returns "" or the reason it is refused. a: the training actor (the hero).
 static func train(a, id: String) -> String:
+	if not enabled:
+		return "искусства шиноби ещё в разработке"
 	if a == null or not is_instance_valid(a) or a.get("data") == null:
 		return "некому тренироваться"
 	var d: CharData = a.data
@@ -397,10 +399,15 @@ static func train(a, id: String) -> String:
 	if int(d.shinobi_train[id]) >= train_needed(d, e):
 		d.shinobi.append(id)
 		journal_add(id, "training")
+		d.auto_assign_art(id)
 		stats.learned += 1
 	return ""
 
 static var stats := {"sessions": 0, "learned": 0, "uses": 0}
+
+## The Shinobi Arts are still in development (techniques 71–100 wait for the
+## rest of the design): hidden from players until finished; tests switch it on.
+static var enabled := false
 
 static func _enemies_near(a, r: float) -> bool:
 	for o in Game.actors_near(a.global_position, r):
@@ -516,6 +523,8 @@ static func npc_block(who, id: String) -> String:
 
 ## A fresh NPC may know one or two arts of its kind (never all).
 static func seed_npc(a, chance := 0.06) -> void:
+	if not enabled:
+		return
 	if a == null or a.get("data") == null or a.data == null or randf() > chance:
 		return
 	var n := 0
