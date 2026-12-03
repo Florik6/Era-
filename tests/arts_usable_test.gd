@@ -58,6 +58,8 @@ class H:
 	var dummies: Array = []
 	var pts_before := 0
 	var shots := OS.get_environment("USABLE_SHOTS")
+	var mid_shot := ""
+	var mid_at := -1.0          # seconds after the tap for the mid-act picture (default: cast + 0.35)
 
 	func ck(nm: String, ok: bool, extra := "") -> void:
 		if ok:
@@ -207,6 +209,36 @@ class H:
 	func fx_count() -> int:
 		return Game.world.fx_root.get_child_count()
 
+	## VFX made during an act: nodes added under the fx root (even short flashes
+	## gone by the second snapshot) and spell-VFX calls that reached the particle
+	## manager (pooled particles add no node).
+	var fx_spawned := 0
+	var _fx_root_seen = null
+	func _on_fx_child(_n) -> void:
+		fx_spawned += 1
+	func watch_fx() -> void:
+		var r = Game.world.fx_root
+		if r != _fx_root_seen and is_instance_valid(r):
+			r.child_entered_tree.connect(_on_fx_child)
+			_fx_root_seen = r
+	## Standing objects a technique puts into the world (walls, portals, mazes,
+	## wards, domes, crowns, constructs, orbs).
+	func art_objects() -> int:
+		var n := 0
+		for ch in Game.world.fx_root.get_children():
+			if ch is ArtsFX.ArtWall or ch is ArtsFX.PortalPair or ch is ArtsFX.Maze or ch is ArtsFX.Ward or ch is ArtsFX.Barrier \
+				or ch is ArtsFX.Crown or ch is ArtsFX.Construct or ch is ArtsFX.Orb:
+				n += 1
+		return n
+
+	func svfx_sum() -> int:
+		if VFX.mgr() == null:
+			return 0
+		var n := 0
+		for k in SpellVFX.counts:
+			n += int(SpellVFX.counts[k])
+		return n
+
 	func snap() -> Dictionary:
 		var st := {}
 		for dm in dummies:
@@ -219,7 +251,8 @@ class H:
 			pst[k] = float(pl.statuses[k].get("t", 0.0))
 		return {"hp": dummy_hp(), "st": st, "pst": pst, "summons": AbilityExec.world_summons(), "terrain": StoneStructure.spawned, "pos": pl.global_position,
 			"zones": Game.world.zones.size(), "shield": pl.shield_hp, "php": pl.hp, "fx": fx_count(), "art": int(ArtsFX.stats.runs),
-			"blinks": int(Motion.stats.blinks), "marks": ArtsFX.marks.size(), "stam": pl.stamina, "av": ArtsFX.avatar_of(pl) != null}
+			"blinks": int(Motion.stats.blinks), "marks": ArtsFX.marks.size(), "stam": pl.stamina, "av": ArtsFX.avatar_of(pl) != null,
+			"spawned": fx_spawned, "svfx": svfx_sum(), "objs": art_objects()}
 
 	func changed(a: Dictionary, b: Dictionary) -> bool:
 		var new_st := false
@@ -234,13 +267,14 @@ class H:
 				new_st = true
 		return b.hp < a.hp - 0.5 or new_st or b.summons != a.summons or b.terrain != a.terrain or b.pos.distance_to(a.pos) > 0.8 \
 			or b.zones != a.zones or b.shield != a.shield or b.php > a.php + 0.5 or b.blinks != a.blinks or b.marks != a.marks \
-			or b.stam > a.stam + 5.0 or b.av != a.av
+			or b.stam > a.stam + 5.0 or b.av != a.av or b.objs > a.objs
 
 	## One HUD use of the art in cell `cell`: tap, then watch the act (animation),
 	## the art runs (VFX), mana and cool-down; returns the facts.
 	func hud_use(id: String, cell: int, settle := 1.6) -> Dictionary:
 		var pl = Game.player
 		var e: Dictionary = DBAbilities.get_ab(id)
+		watch_fx()
 		var s0 := snap()
 		var m0: float = pl.mana
 		var tapped := await tap_skill(cell)
@@ -253,10 +287,20 @@ class H:
 			await get_tree().physics_frame
 		var cd_started: bool = pl.skill_cd.has(id)
 		var m1: float = pl.mana
-		await wait(AbilityExec.cast_time(pl, e) + settle + (1.4 if int(e.get("pos", 0)) == 10 else 0.0))
+		var total_wait: float = AbilityExec.cast_time(pl, e) + settle + (1.4 if int(e.get("pos", 0)) == 10 else 0.0)
+		# a snapshot in the middle of the act (short effects: a 1.5 s pocket, a
+		# flash of a portal) and, with screenshots on, the picture of it
+		var t1: float = minf(AbilityExec.cast_time(pl, e) + 0.35 if mid_at < 0.0 else mid_at, total_wait)
+		mid_at = -1.0
+		await wait(t1)
+		var s_mid := snap()
+		if mid_shot != "" and shots != "":
+			await shot(mid_shot)
+			mid_shot = ""
+		await wait(maxf(0.0, total_wait - t1))
 		var s1 := snap()
 		return {"tapped": tapped, "anim": anim, "cd": cd_started, "mana_spent": m0 - m1, "cost": AbilityExec.mana_cost(pl, e),
-			"vfx": s1.fx > s0.fx or s1.art > s0.art, "effect": changed(s0, s1), "s0": s0, "s1": s1, "runs": int(ArtsFX.stats.runs) + int(AbilityExec.stats.casts) > runs0}
+			"vfx": s1.fx > s0.fx or s1.art > s0.art or s1.spawned > s0.spawned or s1.svfx > s0.svfx, "effect": changed(s0, s1) or changed(s0, s_mid), "s0": s0, "s1": s1, "runs": int(ArtsFX.stats.runs) + int(AbilityExec.stats.casts) > runs0}
 
 	# ============================================================ the run
 	func _run() -> void:
@@ -302,16 +346,22 @@ class H:
 			Game.world.ui.open("pause")
 			await frames(15)
 		ck("HUD «menu» opens the pause menu", opened_pause, "fallback used" if not opened_pause else "")
+		if shots != "":
+			await shot("usable_m1_pause_menu")
 		await tap_control(button_with(top(), "Персонаж"))
 		await frames(15)
 		ck("Пауза → «Персонаж»", Game.world.ui.top_name() == "character", Game.world.ui.top_name())
 		await tap_control(button_with(top(), "Способности"))
 		await frames(15)
 		ck("Персонаж → «Способности»", Game.world.ui.top_name() == "skills", Game.world.ui.top_name())
+		if shots != "":
+			await shot("usable_m2_abilities_screen")
 		await tap_control(button_with(top(), "ЛЕГЕНДАРНЫЕ ТЕХНИКИ"))
 		await frames(15)
 		ck("Способности → «ЛЕГЕНДАРНЫЕ ТЕХНИКИ»", Game.world.ui.top_name() == "arts", Game.world.ui.top_name())
 		var arts := top()
+		if shots != "":
+			await shot("usable_m3_arts_categories")
 		var cats_ok := true
 		for g in DBTechniques.GROUPS:
 			cats_ok = cats_ok and button_with(arts, str(g.name)) != null
@@ -323,6 +373,8 @@ class H:
 			if arts.find_child("card_" + id, true, false) != null:
 				learnt_cards += 1
 		ck("«Изученные»: every learnt art is listed (they never disappear)", learnt_cards == OLD.size(), "%d / %d" % [learnt_cards, OLD.size()])
+		if shots != "":
+			await shot("usable_m4_learnt_cards")
 		var card: Control = arts.find_child("card_lt_spiral_core", true, false)
 		var card_txt := ""
 		if card != null:
@@ -335,6 +387,8 @@ class H:
 		await frames(8)
 		var cell_btn: Control = arts.find_child("cell_2", true, false)
 		ck("«НАЗНАЧИТЬ НА ПАНЕЛЬ» asks for the cell (4 cells with what is in them)", cell_btn != null and arts.find_child("cell_3", true, false) != null)
+		if shots != "":
+			await shot("usable_m5_choose_cell")
 		await tap_control(cell_btn)
 		await frames(8)
 		ck("the tap on the cell assigns the art there (and the HUD switches to «Техники»)", str(d.art_panel()[2]) == "lt_spiral_core" and d.ab_page == CharData.ARTS_PAGE, str(d.art_panel()))
@@ -349,11 +403,13 @@ class H:
 		ck("HUD: cell 3 shows «Спиральное ядро»", touch().buttons.skill3.visible and str(d.active_slots(pl.mastery_cat())[2]) == "lt_spiral_core")
 		if shots != "":
 			await shot("usable_01_hud_panel")
+		mid_shot = "usable_02_spiral_core_hit"
+		mid_at = AbilityExec.cast_time(pl, DBAbilities.get_ab("lt_spiral_core")) * 0.85     # the sphere in the palm, the rush
 		var r := await hud_use("lt_spiral_core", 2)
 		ck("TAP «Спиральное ядро»: the hero plays its animation (palm), the sphere VFX runs, the dummy is hit", r.tapped and r.anim != "" and r.vfx and r.s1.hp < r.s0.hp - 1.0, "anim=%s vfx=%s hp %.0f→%.0f" % [r.anim, r.vfx, r.s0.hp, r.s1.hp])
 		ck("…mana is spent (its price) and the cool-down starts", r.mana_spent >= r.cost * 0.9 and r.cd, "spent %.1f of %.1f, cd %s" % [r.mana_spent, r.cost, r.cd])
 		if shots != "":
-			await shot("usable_02_after_spiral")
+			await shot("usable_02b_after_spiral_cooldown")
 		# refusal messages instead of silence
 		var notes: Array = []
 		var cb := func(t, _c): notes.append(str(t))
@@ -388,14 +444,16 @@ class H:
 		Events.notify.disconnect(cb)
 		# ------------------------------------------------ 4. ranged / summon / defence / teleport / avatar
 		reset_player(pl)
-		spawn_dummies(1, 7.0)
+		if shots != "":
+			await wait(4.0)        # let the refusal messages of the previous step fade from the picture
+		spawn_dummies(1, 4.5)
 		await wait(0.3)
 		pl.face_dir((dummies[0].global_position - pl.global_position).normalized())
+		mid_shot = "usable_03_black_spark"
+		mid_at = AbilityExec.cast_time(pl, DBAbilities.get_ab("lt_black_spark")) + 0.8
 		r = await hud_use("lt_black_spark", bs_cell)
 		var bf: bool = is_instance_valid(dummies[0]) and (dummies[0].statuses.has("black_fire") or r.s1.hp < r.s0.hp - 1.0)
 		ck("TAP «Чёрная искра» (ranged, on a target): a real black flame on the target", r.tapped and r.cd and bf and r.vfx, "st=%s" % str(dummies[0].statuses.keys() if is_instance_valid(dummies[0]) else []))
-		if shots != "":
-			await shot("usable_03_black_spark")
 		for pair in [["lt_shadow_double", "summon"], ["lt_absolute_rune", "defence"], ["lt_phase_step", "teleport"]]:
 			var tid: String = pair[0]
 			reset_player(pl)
@@ -411,6 +469,8 @@ class H:
 			var sum0 := AbilityExec.live_summons(pl).size()
 			var b0 := int(Motion.stats.blinks)
 			var p0: Vector3 = pl.global_position
+			if pair[1] == "defence":
+				mid_shot = "usable_04b_absolute_rune"
 			r = await hud_use(tid, c)
 			match pair[1]:
 				"summon":
@@ -436,6 +496,7 @@ class H:
 		if ac < 0:
 			d.assign_art("lt_astral_emperor", 3)
 			ac = 3
+		mid_shot = "usable_05a_astral_emperor_rises"
 		r = await hud_use("lt_astral_emperor", ac, 3.0)
 		var av = ArtsFX.avatar_of(pl)
 		var meshes := 0
@@ -444,6 +505,14 @@ class H:
 		ck("TAP «Астральный Император»: an energy avatar with a model stands and acts (hits the dummies)", r.tapped and av != null and meshes >= 6 and r.s1.hp < r.s0.hp - 1.0, "meshes %d, hp %.0f→%.0f" % [meshes, r.s0.hp, r.s1.hp])
 		if shots != "":
 			await shot("usable_05_astral_emperor")
+		# a toggle form: the second tap of its button takes it off
+		var tn: Array = []
+		var tcb := func(t, _c): tn.append(str(t))
+		Events.notify.connect(tcb)
+		await tap_skill(ac)
+		await frames(6)
+		Events.notify.disconnect(tcb)
+		ck("a second TAP on «Астральный Император» takes the form off (toggle), with a message", ArtsFX.avatar_of(pl) == null and tn.any(func(x): return x.contains("форма снята")), str(tn))
 		ArtsFX.end_avatar(pl, "")
 		# the wound treatment through the Hardcore medical menu
 		reset_player(pl)
@@ -464,6 +533,8 @@ class H:
 		await frames(6)
 		var mend_btn := button_with(top(), "Восстановление плоти")
 		ck("Hardcore medical menu lists «Восстановление плоти» for the chosen wound", heal_tab_idx >= 0 and mend_btn != null)
+		if shots != "":
+			await shot("usable_06_flesh_mend_wound_menu")
 		if mend_btn != null:
 			await tap_control(mend_btn)
 			await frames(10)
@@ -499,7 +570,8 @@ class H:
 		r = await hud_use("lt_spiral_core", d.art_panel().find("lt_spiral_core"))
 		ck("…and a tap uses it again after the restart", r.tapped and r.cd and r.s1.hp < r.s0.hp - 1.0)
 		# ------------------------------------------------ 6. ALL 100
-		await all_hundred()
+		if OS.get_environment("USABLE_SKIP_ALL") == "":
+			await all_hundred()
 		print("USABLE_DONE pass=%d fail=%d" % [pass_n, fail_n])
 		get_tree().quit()
 
@@ -629,7 +701,8 @@ class H:
 			for z in w.zones.duplicate():
 				if is_instance_valid(z):
 					z.queue_free()
-			var melee: bool = str(e.ai.get("use", "")) == "melee" and float(e.ai.get("rng", 6.0)) <= 3.0
+			var use_ai := str(e.ai.get("use", ""))
+			var melee: bool = (use_ai == "melee" and float(e.ai.get("rng", 6.0)) <= 3.0) or (use_ai == "defend" and float(e.ai.get("rng", 6.0)) <= 6.0)
 			spawn_dummies(3, 2.2 if melee else 6.0)
 			await wait(0.15)
 			if id == "lt_return_seal":
@@ -660,7 +733,7 @@ class H:
 				tapped_bad.append(id)
 			if not r.cd:
 				cd_bad.append(id)
-			if r.mana_spent < minf(float(r.cost), 1.0) * 0.5 and float(e.mana) > 0.0:
+			if r.mana_spent < float(r.cost) * 0.8 and float(e.mana) > 0.0:
 				mana_bad.append("%s(%.0f/%.0f)" % [id, r.mana_spent, r.cost])
 			if r.anim == "" and r.cd:
 				anim_bad.append(id)

@@ -1591,6 +1591,24 @@ static func status_node(a, kind: String, s: float) -> Node3D:
 				n.add_child(e4)
 				e4.position = Vector3(0, 1.0 * s, 0)
 				e4.emitting = true
+		"black_fire":
+			# black flame: dark tongues (alpha-blended, so black reads as black)
+			# with a violet glow at their roots and rising violet sparks
+			var b1: CPUParticles3D = mg.make_emitter({"n": 12, "life": 0.6, "mat": "mix", "ramp": "smoke", "col": Color(0.06, 0.01, 0.1, 0.92), "size": 0.55 * s, "svar": 0.4, "shape": "sphere", "rad": 0.3 * s, "v0": 0.7, "v1": 1.5, "dir": Vector3.UP, "spread": 15.0, "grav": Vector3(0, 1.6, 0), "curve": "pop", "local": false, "expl": 0.0})
+			if b1:
+				n.add_child(b1)
+				b1.position = Vector3(0, 0.85 * s, 0)
+				b1.emitting = true
+			var b2: CPUParticles3D = mg.make_emitter({"n": 8, "life": 0.45, "mat": "flame", "ramp": "fire", "col": Color(0.55, 0.15, 0.85), "size": 0.42 * s, "svar": 0.5, "shape": "sphere", "rad": 0.25 * s, "v0": 0.4, "v1": 1.0, "dir": Vector3.UP, "spread": 20.0, "grav": Vector3(0, 1.2, 0), "curve": "pop", "local": false, "expl": 0.0})
+			if b2:
+				n.add_child(b2)
+				b2.position = Vector3(0, 0.6 * s, 0)
+				b2.emitting = true
+			var b3: CPUParticles3D = mg.make_emitter({"n": 5, "life": 0.8, "mat": "streak", "col": Color(0.7, 0.3, 1.0), "size": 0.12, "shape": "sphere", "rad": 0.3 * s, "v0": 1.0, "v1": 2.2, "dir": Vector3.UP, "spread": 25.0, "grav": Vector3.ZERO, "curve": "shrink", "local": false, "expl": 0.0})
+			if b3:
+				n.add_child(b3)
+				b3.position = Vector3(0, 1.0 * s, 0)
+				b3.emitting = true
 		"stun":
 			_quad(n, rune_mat("stars", Color(1.0, 0.95, 0.5), 1.0, 1.0), 0.85 * s, Vector3(0, 2.2 * s, 0))
 		"magic_shield":

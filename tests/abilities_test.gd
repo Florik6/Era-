@@ -405,6 +405,8 @@ class H:
 			pl.stamina = pl.max_stamina
 			pl.statuses.erase("exhausted")
 			pl.statuses.erase("silenced")
+			for cc in ["stun", "freeze", "stasis", "knockdown"]:   # 0.16.1: a stunned caster is refused (as on the HUD)
+				pl.statuses.erase(cc)
 			AbilityExec.cataclysm_until = 0
 			AbilityExec._high_until.clear()       # one high spell at a time (0.15.0): each is tested alone
 			pl.reload_t = 0.0

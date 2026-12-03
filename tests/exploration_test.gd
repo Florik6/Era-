@@ -140,13 +140,24 @@ class Harness:
 				for a in arr:
 					if is_instance_valid(a) and a != leader:
 						a.die(pl)
+				# half of the enemies carry a health potion (spawner) and drink it under 45 % hp:
+				# the test beats the leader for real, so it takes the potion away first
+				if leader.data != null:
+					while leader.data.inv.count("potion_hp") > 0:
+						leader.data.inv.consume("potion_hp", 1)
 				leader.hp = leader.max_hp * 0.2
 				# the story place checks on its own tick: wait for it (slow under load)
 				for k in 25:
 					await wait(0.2)
 					if w.ui.top_name() == "dialog" and lp._st(s.id).get("yielded", false):
 						break
-				ck("beaten leader yields and asks for mercy", w.ui.top_name() == "dialog" and lp._st(s.id).get("yielded", false))
+				var alive_n := 0
+				for a in arr:
+					if is_instance_valid(a) and not a.is_dead and a != leader:
+						alive_n += 1
+				ck("beaten leader yields and asks for mercy", w.ui.top_name() == "dialog" and lp._st(s.id).get("yielded", false),
+					"ui=%s yielded=%s leader_valid=%s hp=%.0f/%.0f dead=%s others_alive=%d stage=%d" % [w.ui.top_name(), str(lp._st(s.id).get("yielded", false)), str(is_instance_valid(leader)),
+					float(leader.hp) if is_instance_valid(leader) else -1.0, float(leader.max_hp) if is_instance_valid(leader) else -1.0, str(leader.is_dead) if is_instance_valid(leader) else "-", alive_n, int(lp._st(s.id).get("stage", -1))])
 				var dlg = w.ui.stack.back() if w.ui.stack.size() > 0 else null
 				if dlg:
 					var opt = dlg.args.options[0]

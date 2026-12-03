@@ -97,6 +97,8 @@ func press_slot(i: int, aim: Vector3) -> bool:
 		Events.notify.emit("%s: невозможно использовать во время %s" % [_ab_name(id), st], Color(0.9, 0.6, 0.45))
 		Audio.play_sfx("error")
 		return false
+	if dismiss_form(id):
+		return true
 	if skill_cd.has(id):
 		Events.notify.emit("%s: способность восстанавливается — %d с" % [_ab_name(id), ceili(float(skill_cd[id]))], Color(0.9, 0.8, 0.45))
 		Audio.play_sfx("error")
@@ -115,6 +117,22 @@ func press_slot(i: int, aim: Vector3) -> bool:
 		Events.notify.emit("%s: сейчас применить нельзя" % _ab_name(id), Color(0.9, 0.8, 0.45))
 		Audio.play_sfx("error")
 	return ok
+
+## A toggle form (an energy avatar, a crown of spheres) is taken off by a
+## second press of its own button; its cool-down keeps running.
+func dismiss_form(id: String) -> bool:
+	var av = ArtsFX.avatar_of(self)
+	if av != null and str(av.e.get("id", "")) == id:
+		ArtsFX.end_avatar(self, "форма снята")
+		return true
+	if has_meta("art_crown"):
+		var cr = get_meta("art_crown")
+		if cr != null and is_instance_valid(cr) and str(cr.e.get("id", "")) == id:
+			remove_meta("art_crown")
+			cr.queue_free()
+			Events.notify.emit("%s: форма снята" % _ab_name(id), Color(0.75, 0.7, 1.0))
+			return true
+	return false
 
 var _notes := 0
 func _count_note(_t = "", _c = Color.WHITE) -> void:

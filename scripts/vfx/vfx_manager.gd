@@ -10,7 +10,7 @@ extends Node3D
 ## dropped, only thinned.
 
 const MAX_SYS := 72            # live one-shot particle systems
-const STATUS_KINDS := ["freeze", "stasis", "curse", "burn", "stun", "magic_shield", "timeslow"]
+const STATUS_KINDS := ["freeze", "stasis", "curse", "burn", "black_fire", "stun", "magic_shield", "timeslow"]
 
 var fx := 1
 var light_cap := 8
