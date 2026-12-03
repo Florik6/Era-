@@ -76,6 +76,7 @@ func drop_for(victim: Actor, killer) -> void:
 func boss_rewards(boss: Boss) -> void:
 	var p := boss.global_position
 	MagicLore.boss_treatise_drop(p)
+	DBTechniques.boss_scroll_drop(p)
 	var era := Profile.current_era
 	# «Beasts of the Ages»: own table (materials, trophy, relic, era legendary)
 	if boss.def.get("beast", false):

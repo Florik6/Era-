@@ -1486,6 +1486,70 @@ func _pose_action(t: Dictionary, act: String, p: float) -> Vector2:
 		"cast":
 			_pose_cast(t, p)
 			hips_dy = -0.04 * _seg(p, 0.4, 0.55) * (1.0 - _seg(p, 0.7, 1.0))
+		# --- Legendary Arts gestures
+		"palm":
+			# the right palm drives forward, the left hand braces the wrist
+			_ap("arm_r", Vector3(0.4, 0.5, 0.35), Vector3(1.55, -0.05, 0.05), w, st, rc)
+			_ap("elbow_r", Vector3(1.9, 0, 0), Vector3(0.05, 0, 0), w, st, rc)
+			_ap("hand_r", Vector3(0.0, 0, 0), Vector3(-1.45, 0, 0), w, st, rc)
+			_ap("arm_l", Vector3(0.9, -0.3, -0.1), Vector3(1.35, -0.5, 0.0), w, st, rc)
+			_ap("elbow_l", Vector3(1.3, 0, 0), Vector3(0.95, 0, 0), w, st, rc)
+			_ap("spine", Vector3(0.1, 0.5, 0), Vector3(-0.28, -0.3, 0), w, st, rc)
+			_ap("leg_l", Vector3(0.0, 0, 0), Vector3(0.55, 0, 0), w, st, rc)
+			_ap("knee_l", Vector3(0.0, 0, 0), Vector3(-0.4, 0, 0), w, st, rc)
+			_ap("leg_r", Vector3(0.0, 0, 0), Vector3(-0.35, 0, 0), w, st, rc)
+			hips_dy = -0.08 * hold
+		"seal":
+			# both hands meet in front of the chest, fingers locked in a seal
+			var e5 := _ss(p / 0.3) * (1.0 - _seg(p, 0.75, 1.0))
+			var twitch := sin(p * TAU * 3.0) * 0.12
+			t.arm_l = t.arm_l.lerp(Vector3(1.25, 0.55 + twitch, -0.05), e5)
+			t.arm_r = t.arm_r.lerp(Vector3(1.25, -0.55 - twitch, 0.05), e5)
+			t.elbow_l = t.elbow_l.lerp(Vector3(1.55, 0, 0), e5)
+			t.elbow_r = t.elbow_r.lerp(Vector3(1.55, 0, 0), e5)
+			t.hand_l = t.hand_l.lerp(Vector3(-0.3, 0.6, 0), e5)
+			t.hand_r = t.hand_r.lerp(Vector3(-0.3, -0.6, 0), e5)
+			t.spine.x += 0.08 * e5
+			t.neck.x += 0.12 * e5
+			hips_dy = -0.05 * e5
+		"channel":
+			# arms rise and spread, the body arches: a great technique gathers
+			var e6 := _ss(p / 0.35) * (1.0 - _seg(p, 0.8, 1.0))
+			var sway := sin(p * TAU * 2.0) * 0.06
+			t.arm_l = t.arm_l.lerp(Vector3(2.5, 0.2, -0.75 - sway), e6)
+			t.arm_r = t.arm_r.lerp(Vector3(2.5, -0.2, 0.75 + sway), e6)
+			t.elbow_l = t.elbow_l.lerp(Vector3(0.35, 0, 0), e6)
+			t.elbow_r = t.elbow_r.lerp(Vector3(0.35, 0, 0), e6)
+			t.spine.x -= 0.22 * e6
+			t.neck.x -= 0.3 * e6
+			t.knee_l.x -= 0.25 * e6
+			t.knee_r.x -= 0.25 * e6
+			hips_dy = -0.1 * e6
+		"rush":
+			# crouched forward lean, the charged hand drawn back low
+			var e7 := _ss(p / 0.25) * (1.0 - _seg(p, 0.85, 1.0))
+			t.spine.x += 0.55 * e7
+			t.neck.x -= 0.35 * e7
+			t.arm_r = t.arm_r.lerp(Vector3(-0.9, 0.2, 0.55), e7)
+			t.elbow_r = t.elbow_r.lerp(Vector3(0.9, 0, 0), e7)
+			t.hand_r = t.hand_r.lerp(Vector3(0.0, 0.0, -0.4), e7)
+			t.arm_l = t.arm_l.lerp(Vector3(0.9, 0.0, -0.35), e7)
+			t.elbow_l = t.elbow_l.lerp(Vector3(1.2, 0, 0), e7)
+			t.leg_l = t.leg_l.lerp(Vector3(0.8, 0, 0), e7)
+			t.knee_l = t.knee_l.lerp(Vector3(-1.1, 0, 0), e7)
+			t.leg_r = t.leg_r.lerp(Vector3(-0.5, 0, 0), e7)
+			t.knee_r = t.knee_r.lerp(Vector3(-0.6, 0, 0), e7)
+			hips_dy = -0.18 * e7
+		"summon":
+			# one palm slams onto the ground: the circle of a pact opens
+			_ap("spine", Vector3(-0.1, 0, 0), Vector3(0.75, 0, 0), w, st, rc)
+			_ap("arm_r", Vector3(2.6, 0, 0.2), Vector3(0.7, 0, 0.15), w, st, rc)
+			_ap("elbow_r", Vector3(0.4, 0, 0), Vector3(0.05, 0, 0), w, st, rc)
+			_ap("hand_r", Vector3(0.0, 0, 0), Vector3(-1.4, 0, 0), w, st, rc)
+			_ap("knee_l", Vector3(0.0, 0, 0), Vector3(-1.2, 0, 0), w, st, rc)
+			_ap("leg_l", Vector3(0.0, 0, 0), Vector3(0.9, 0, 0), w, st, rc)
+			_ap("knee_r", Vector3(0.0, 0, 0), Vector3(-1.5, 0, 0), w, st, rc)
+			hips_dy = -0.32 * hold
 		"kick":
 			_ap("leg_r", Vector3(-0.35, 0, 0), Vector3(1.5, 0, 0), w, st, rc)
 			_ap("knee_r", Vector3(-1.4, 0, 0), Vector3(-0.05, 0, 0), w, st, rc)

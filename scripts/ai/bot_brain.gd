@@ -152,6 +152,18 @@ func _tick(delta: float) -> void:
 			goal = "flee"
 			think_t = 3.0
 		return
+	# Chronicles of Rivals: a visible retreat — it runs (or holds a learnt
+	# spatial channel); it does not fight on while retreating
+	if n.has_meta("rival_retreat"):
+		goal = "flee"
+		var thr = Game.player
+		n.move_input = Vector3.ZERO
+		if not n.has_meta("rival_channel") and thr != null and is_instance_valid(thr):
+			var away: Vector3 = n.global_position - thr.global_position
+			away.y = 0
+			if away.length() > 0.01:
+				n.move_input = away.normalized()
+		return
 	swap_cd = maxf(0.0, swap_cd - delta)
 	think_t -= delta
 	if think_t <= 0.0:

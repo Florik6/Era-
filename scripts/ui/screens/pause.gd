@@ -20,6 +20,8 @@ func build() -> void:
 		["Группировки", func(): manager.open("factions")],
 		["Легенды", func(): manager.open("legends")],
 		["Хроника", func(): manager.open("chronicle")],
+		["Техники", func(): manager.open("arts")],
+		["Соперники", func(): manager.open("rivals")],
 		["Настройки", func(): manager.open("settings")],
 		["Сохранить", _save],
 	]

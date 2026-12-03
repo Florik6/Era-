@@ -10,7 +10,7 @@ class_name ArtsFX
 ## remove themselves; nothing here is saved (only learning is, in CharData).
 
 static var stats := {"runs": 0, "by_c": {}, "blocked": 0, "constructs": 0, "prisons": 0, "clones": 0, "avatars": 0, "avatar_broken": 0,
-	"blinks": 0, "returns": 0, "portal_moves": 0, "gate_moves": 0, "reflected": 0, "misses": 0, "pacts": 0, "traps": 0, "shared": 0}
+	"blinks": 0, "returns": 0, "recalled": 0, "pockets": 0, "portal_moves": 0, "gate_moves": 0, "reflected": 0, "misses": 0, "pacts": 0, "traps": 0, "shared": 0}
 static var _mat := {}
 static var marks := {}          # actor_id -> {pos, until_ms, world, dim, era, node}
 static var seen := {}           # actor_id -> {spell_id: times seen cast against it}
@@ -1501,7 +1501,7 @@ static func on_enemy_windup(enemy, act_name: String) -> void:
 	VFX.text(enemy.chest() + Vector3(0, 0.9, 0), "!", Color(1.0, 0.3, 0.3), 1.6)
 
 static func _expose(a, e: Dictionary, f: Dictionary, aim: Vector3) -> void:
-	var t = _target(a, aim, float(f.get("rng", 18.0)), 35.0)
+	var t = _target(a, aim, float(f.get("rng", 18.0)), 50.0)
 	if t == null:
 		return
 	var weakest := "slash"
@@ -1844,6 +1844,7 @@ static func _recall(a, e: Dictionary, f: Dictionary) -> void:
 		a.mana = minf(a.max_mana, a.mana + float(e.mana) * 0.5)
 		return
 	var i := 0
+	stats.recalled += mine.size()
 	for m in mine:
 		var an := TAU * float(i) / float(mine.size())
 		var dest := _ground(a.global_position + Vector3(cos(an), 0, sin(an)) * 1.8)
@@ -2409,6 +2410,7 @@ static func _rift_cut(a, e: Dictionary, f: Dictionary, aim: Vector3, power: floa
 static func _pocket(a, e: Dictionary, f: Dictionary) -> void:
 	var dur := float(f.get("dur", 1.5))
 	var p: Vector3 = a.global_position
+	stats.pockets += 1
 	MagicFX.blink_out(a, "time")
 	a.apply_status("invuln", dur)
 	a.apply_status("stasis", dur)

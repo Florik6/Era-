@@ -138,7 +138,7 @@ static func _spiral(L: Array) -> void:
 		{"cast": 0.5, "anim": "throw", "hit": "затягивание и 5 сверлящих касаний", "fx": [{"c": "a_orbs", "mode": "throw", "n": 1, "spd": 15.0, "rng": 16.0, "mult": 1.2, "pull": 3.5, "r": 3.0}],
 		"dmg": 44.0, "ai": {"use": "ranged", "rng": 15.0}, "npc": {"who": ["mage", "boss", "legend"], "lvl": 16}})
 	T(L, 7, "vortex_rush", "Вихревой натиск", "Быстрый физический рывок сквозь пространство с вращающейся энергией в кулаке — удар на выходе из рывка.",
-		{"cast": 0.2, "anim": "charge", "phys": true, "lvl": 10, "mast": 5, "cls": [], "hit": "пробивающий удар и отбрасывание", "after": "сильный расход выносливости", "stamina": 20.0,
+		{"cast": 0.2, "anim": "rush", "phys": true, "lvl": 10, "mast": 5, "cls": [], "hit": "пробивающий удар и отбрасывание", "after": "сильный расход выносливости", "stamina": 20.0,
 		"fx": [{"c": "a_dash_hit", "dist": 9.0, "style": "charge", "r": 2.2, "mult": 1.3, "knock": 10.0, "trail": "spiral"}], "dmg": 38.0,
 		"ai": {"use": "gap", "rng": 10.0}, "npc": {"who": ["rogue", "bandit", "warrior", "boss", "legend"], "lvl": 10}})
 	T(L, 8, "core_split", "Расщепление ядра", "Один снаряд-ядро через полсекунды полёта распадается на шесть малых, каждое ищет свою цель.",
@@ -175,7 +175,7 @@ static func _flame(L: Array) -> void:
 		{"anim": "seal", "hit": "уязвимость к огню +35% на 10 с", "fx": [{"c": "a_seal_area", "r": 6.0, "max": 4, "dur": 10.0, "status": "fading_seal", "prm": {"vuln": {"fire": 0.35}}}], "dmg": 0.0,
 		"ai": {"use": "open", "rng": 8.0}, "npc": {"who": ["mage", "boss", "legend"], "lvl": 18}})
 	T(L, 18, "ash_wings", "Крылья пепла", "Огненные крылья толкают в длинный рывок; позади остаётся горящий след.",
-		{"cast": 0.15, "anim": "charge", "hit": "поджог тех, кто пересечёт след", "after": "длинное перемещение без телепортации", "fx": [{"c": "a_dash_hit", "dist": 11.0, "style": "charge", "r": 0.0, "mult": 0.0, "trail": "fire", "wings": true}],
+		{"cast": 0.15, "anim": "rush", "hit": "поджог тех, кто пересечёт след", "after": "длинное перемещение без телепортации", "fx": [{"c": "a_dash_hit", "dist": 11.0, "style": "charge", "r": 0.0, "mult": 0.0, "trail": "fire", "wings": true}],
 		"dmg": 20.0, "ai": {"use": "escape", "rng": 10.0}, "npc": {"who": ["mage", "boss", "legend"], "lvl": 21}})
 	T(L, 19, "thousand_tongues", "Тысяча чёрных языков", "Серия из восьми огненных языков бьёт из земли по выбранной области — каждый с короткой меткой-предупреждением.",
 		{"cast": 0.7, "anim": "channel", "hit": "каждый язык подбрасывает и поджигает", "fx": [{"c": "a_sigil", "kind": "tongue", "at": "aim", "rng": 16.0, "r": 6.0, "n": 8, "interval": 0.18, "hit_r": 1.6, "mult": 0.55}],
@@ -565,6 +565,14 @@ static func scroll(id: String) -> Dictionary:
 	it.name = "Свиток техники «%s»" % name_of(id)
 	return it
 
+## A boss may carry a rare scroll of a higher technique (7th–9th).
+static func boss_scroll_drop(pos: Vector3) -> void:
+	if Game.world == null or Game.world.get("loot") == null or randf() > 0.3:
+		return
+	var gi := randi() % GROUPS.size()
+	var e: Dictionary = of_group(gi)[6 + randi() % 3]
+	Game.world.loot.spawn_drop(scroll(str(e.id)), pos + Vector3(-1.0, 0, 0.6))
+
 # ===================================================================== NPCs
 ## May an NPC / rival learn `id`? who: a rival record or an actor.
 ## Rules: level, class or kind, the discipline (school for magic, weapon
@@ -598,8 +606,8 @@ static func npc_block(who, id: String) -> String:
 	if lvl < int(npc.lvl):
 		return "мал уровень"
 	var p := int(e.pos)
-	if p >= 7 and not mentor:
-		return "нужен наставник"
+	if p >= 7 and not mentor and not bool(e.phys):
+		return "нужен наставник"      # physical arts are learnt by long practice
 	if p == 10 and not kind in ["boss", "legend"]:
 		return "только боссы и живые легенды"
 	return ""

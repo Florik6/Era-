@@ -17,6 +17,9 @@ var _sub := {}            # tab name -> current sub tab
 
 func build() -> void:
 	make_frame("Восхождение силы")
+	var top := HBoxContainer.new()
+	content.add_child(top)
+	top.add_child(UITheme.button("Легендарные техники", func(): manager.open("arts"), 48, 280))
 	_tabs = TabContainer.new()
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(_tabs)

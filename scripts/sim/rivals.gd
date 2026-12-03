@@ -112,7 +112,8 @@ static func create(nm: String, kind: String, def_id: String, extra: Dictionary =
 		"last_meet": -99.0, "career": {"rank": "", "group": "", "faction": extra.get("faction", "")}, "followers": 0,
 		"heir_of": extra.get("heir_of", ""), "heirs": [], "side": extra.get("side", "ally" if kind in ["ally", "guard"] else "enemy"),
 		"met": 0, "long_lived": bool(extra.get("long_lived", kind in ["necromancer", "beast", "boss"] and extra.get("undying", false))),
-		"phylactery": bool(extra.get("phylactery", false)), "link": extra.get("link", ""), "unconfirmed": false}
+		"phylactery": bool(extra.get("phylactery", false)), "link": extra.get("link", ""), "unconfirmed": false,
+		"base_look": extra.get("base_look", {})}
 	if Profile.rivals.size() > MAX_RECORDS:
 		_prune()
 	Profile.rivals[id] = r
@@ -238,6 +239,13 @@ static func bind(a, r: Dictionary) -> void:
 		return
 	a.set_meta("rival_id", str(r.id))
 	a.display_name = full_name(r)
+	# the same face as before (a new body would be a stranger)
+	var bl: Dictionary = r.get("base_look", {})
+	if not bl.is_empty() and a.get("rig") is HumanoidRig:
+		a.rig.queue_free()
+		var nr := HumanoidRig.new()
+		nr.setup(bl.duplicate(true))
+		a.set_rig(nr)
 	if a.data != null:
 		a.data.level = int(r.level)
 		a.data.techniques = (r.techniques as Array).duplicate()
@@ -596,6 +604,7 @@ func _on_killed(victim, killer) -> void:
 		return
 	# no certainty: the hero did not finish him off or check the body
 	close_fight(r, "fallen", victim.global_position)
+	react(r, "defeat")
 	r.state = "fallen"
 	r.unconfirmed = true
 	r.fallen_day = Game.game_time
@@ -639,7 +648,7 @@ static func resolve_fallen(r: Dictionary, reason := "left") -> bool:
 		base = 0.6
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(str(r.id) + str(r.fallen_day) + reason)
-	var lives: bool = rng.randf() < base or bool(r.get("force_survive", false))
+	var lives: bool = (rng.randf() < base or bool(r.get("force_survive", false))) and not bool(r.get("force_dead", false))
 	if lives:
 		stats.survived += 1
 		r.state = "recovering"
@@ -666,6 +675,7 @@ static func fell(a, reason := "abyss") -> void:
 	if r.is_empty():
 		return
 	close_fight(r, "fallen", a.global_position)
+	react(r, "defeat")
 	r.state = "fallen"
 	r.fallen_day = Game.game_time
 	r.fallen_pos = [a.global_position.x, a.global_position.z]
@@ -745,6 +755,7 @@ func _advance(r: Dictionary, now: float) -> void:
 	match stage:
 		"recover":
 			_heal(r)
+			r.state = "alive"
 			p.stage = "gather"
 			p.until = now + 0.8
 		"gather":
@@ -752,11 +763,11 @@ func _advance(r: Dictionary, now: float) -> void:
 			p.stage = "train"
 			p.until = now + 1.2
 		"train":
-			_train(r)
 			r.returns = int(r.returns) + 1
 			r.level = mini(int(r.base_level) + LEVEL_CAP_BONUS, int(r.level) + 1 + (1 if "ambitious" in r.traits else 0))
 			r.power.hp = minf(HP_CAP, float(r.power.hp) + 0.12)
 			r.power.dmg = minf(DMG_CAP, float(r.power.dmg) + 0.08)
+			_train(r)
 			r.epithet = RivalLines.epithet_for(r)
 			if not wants_revenge(r):
 				p.stage = "none"
@@ -766,6 +777,7 @@ func _advance(r: Dictionary, now: float) -> void:
 				return
 			p.stage = "seek"
 			p.until = now + (0.5 if "cunning" in r.traits else 1.0)
+			p.method = revenge_method(r)
 		"seek":
 			# news of the hero: the last place the hero was seen (a real trail)
 			var tr: Array = meta().trail
@@ -822,13 +834,15 @@ static func _heal(r: Dictionary) -> void:
 		if str(w.dtype) == "fire" and sev >= 2:
 			look["burns"] = true
 	# a bandaged limb that was badly hurt becomes a prosthesis on the next return
-	if str(look.get("bandage", "")) != "" and int(r.returns) >= 1:
+	var bz := str(look.get("bandage", ""))
+	if bz != "" and int(r.returns) >= 1:
 		for w2 in r.wounds:
-			if str(w2.zone) == str(look.bandage) and bool(w2.get("permanent", false)):
+			if str(w2.zone) == bz and bool(w2.get("permanent", false)):
 				var pro2: Dictionary = look.get("prosthesis", {})
-				pro2[str(w2.zone)] = "magic" if str(r.kind) != "necromancer" else "bone"
+				pro2[bz] = "magic" if str(r.kind) != "necromancer" else "bone"
 				look["prosthesis"] = pro2
 				look.erase("bandage")
+				break
 	r.look = look
 	r.hp_frac = 1.0
 
@@ -837,11 +851,15 @@ static func _regear(r: Dictionary) -> void:
 	r.look["armor_tier"] = int(r.gear.armor_tier)
 	var upgrades := {"dagger_iron": "dagger_curved", "dagger_curved": "blade_tactical", "sword_iron": "sword_steel", "sword_steel": "greatsword", "staff_oak": "staff_alchemical", "bow_short": "bow_long"}
 	var w := str(r.gear.weapon)
-	if upgrades.has(w):
-		r.gear.weapon = upgrades[w]
+	if upgrades.has(w) and int(ItemDB.base(str(upgrades[w])).get("era", 0)) <= Profile.current_era:
+		r.gear.weapon = upgrades[w]          # never an anachronism: only weapons of this era
 	elif w == "":
 		r.gear.weapon = {"bandit": "dagger_curved", "mage": "staff_alchemical", "necromancer": "staff_oak", "knight": "sword_steel"}.get(str(r.kind), "")
 	remember(r, "new_gear", {"item": str(ItemDB.base(str(r.gear.weapon)).get("name", ""))})
+	# allies: the ambitious, the cunning and the proud gather a band (≤ 3)
+	if ("cunning" in r.traits or "ambitious" in r.traits or "proud" in r.traits or "obsessed" in r.traits) and int(r.losses) >= 1:
+		r.followers = mini(3, int(r.followers) + 1)
+		remember(r, "gathered", {"n": int(r.followers)})
 
 ## Learn a technique / a counter — only within real limits (level, class,
 ## time, a mentor for higher techniques).
@@ -870,6 +888,19 @@ static func _train(r: Dictionary) -> void:
 		remember(r, "counter", {"against": dom})
 
 # ============================================================ encounters
+## How this rival takes revenge (by personality; never inside the hero's
+## home or a peaceful town): an open challenge, an ambush on the road, hired
+## blades, a magic duel.
+static func revenge_method(r: Dictionary) -> String:
+	var tr: Array = r.traits
+	if str(r.kind) in ["mage", "necromancer"] and ("proud" in tr or "ambitious" in tr or "cold" in tr):
+		return "duel"
+	if "noble" in tr or "proud" in tr:
+		return "challenge"
+	if "cowardly" in tr:
+		return "hired"
+	return "ambush"
+
 func _try_encounter(r: Dictionary) -> void:
 	var pl = Game.player
 	if pl == null or pl.is_dead or world == null or world.mode != "world" or str(world.dimension) != "":
@@ -892,8 +923,26 @@ func spawn_for_encounter(r: Dictionary):
 	var cam_dir := Vector3(0, 0, 1)
 	if world.get("cam") != null:
 		cam_dir = Vector3(sin(world.cam.yaw), 0, cos(world.cam.yaw))
-	var pos: Vector3 = pl.global_position + cam_dir * SPAWN_DIST      # behind the camera
+	var method := str(r.plan.get("method", "ambush"))
+	var pos: Vector3 = pl.global_position + cam_dir * SPAWN_DIST      # behind the camera (an ambush walks in)
+	if method in ["challenge", "duel"]:
+		pos = pl.global_position - cam_dir * 26.0                     # a challenge stands in plain sight
 	pos.y = world.ground_height(pos)
+	if method == "hired":
+		# a coward pays others; the record remembers who sent them
+		for i in 2 + mini(1, int(r.returns)):
+			var h = world.spawner.spawn_enemy("bandit", pos + Vector3(2.0 * i, 0, 0), maxi(1, int(r.level)))
+			if h:
+				h.display_name = "Наёмник «%s»" % str(r.name)
+				h.set_meta("hired_by", str(r.id))
+				h.add_aggro(pl, 90.0)
+		remember(r, "hired", {"n": 2 + mini(1, int(r.returns))})
+		meta().last_encounter = Game.game_time
+		r.last_meet = Game.game_time
+		r.plan.stage = "seek"
+		r.plan.until = Game.game_time + 2.0
+		stats.encounters += 1
+		return null
 	var a = null
 	if str(r.kind) == "boss" and str(r.boss_id) != "":
 		a = world.spawner.spawn_boss(str(r.boss_id), pos, int(r.level), int(r.returns))
@@ -915,7 +964,11 @@ func spawn_for_encounter(r: Dictionary):
 		var f = world.spawner.spawn_enemy(str(r.def_id), pos + Vector3(2.0 * (i + 1), 0, 1.5), maxi(1, int(r.level) - 2))
 		if f:
 			f.add_aggro(pl, 90.0)
-	a.add_aggro(pl, 180.0)
+	if method in ["challenge", "duel"]:
+		a.set_meta("rival_challenge", true)          # waits for the hero to come closer
+		Events.notify.emit("%s ждёт вас и вызывает на бой." % full_name(r), Color(1.0, 0.75, 0.5))
+	else:
+		a.add_aggro(pl, 180.0)
 	return a
 
 func _intro(a, r: Dictionary) -> void:
@@ -927,6 +980,10 @@ func _intro(a, r: Dictionary) -> void:
 	if not lf.is_empty():
 		sub = "Пережил поражение у «%s»" % str(lf.get("place", "дороги"))
 	Events.banner.emit(title, sub, Color(1.0, 0.55, 0.35))
+	if a.has_meta("rival_challenge"):
+		a.remove_meta("rival_challenge")
+		if Game.player:
+			a.add_aggro(Game.player, 180.0)
 	var line := RivalLines.intro_line(r)
 	VFX.text(a.chest() + Vector3(0, 1.2, 0), line, Color(1.0, 0.85, 0.7), 1.2)
 	Events.notify.emit("%s: %s" % [r.name, line], Color(1.0, 0.8, 0.6))
@@ -988,10 +1045,35 @@ func greet_ally(npc, r: Dictionary) -> void:
 	Events.notify.emit("%s узнаёт вас: %s" % [r.name, line], Color(0.75, 1.0, 0.75))
 	if str(r.career.rank) != "":
 		npc.display_name = "%s, %s" % [r.name, r.career.rank]
+	if npc.get("dialog_kind") != null and str(npc.dialog_kind) == "":
+		npc.dialog_kind = "talk"
+		if npc.has_method("_update_interact_grid"):
+			npc._update_interact_grid()
 	npc.set_meta("talk_cb", func(n):
-		world.ui.open("dialog", {"title": n.display_name, "text": line, "options": [
-			{"text": "Совместное задание: пойдём вместе", "cb": func(): _ally_join(n, r)},
-			{"text": "Уйти", "cb": func(): pass}]}))
+		var opts: Array = [{"text": "Совместное задание: пойдём вместе", "cb": func(): _ally_join(n, r)}]
+		var teach := mentor_offer(r)
+		if teach != "":
+			opts.append({"text": "Научи меня технике «%s»" % DBTechniques.name_of(teach), "cb": func(): teach_hero(r, teach)})
+		opts.append({"text": "Уйти", "cb": func(): pass})
+		world.ui.open("dialog", {"title": n.display_name, "text": line, "options": opts}))
+
+## A trusted ally who knows a technique may teach it (the mentor's knowledge
+## for the higher arts); the hero still has to meet the other conditions.
+static func mentor_offer(r: Dictionary) -> String:
+	if Game.player == null or Game.player.data == null or float(r.rel.trust) < 0.8:
+		return ""
+	var d: CharData = Game.player.data
+	for id in r.techniques:
+		if not str(id) in d.techniques and not d.knowledge.has("know_" + str(id)):
+			return str(id)
+	return ""
+
+static func teach_hero(r: Dictionary, id: String) -> void:
+	if Game.player == null or Game.player.data == null:
+		return
+	Game.player.data.knowledge["know_" + id] = true
+	remember(r, "taught", {"technique": DBTechniques.name_of(id)})
+	Events.banner.emit("Наставник: %s" % str(r.name), "«%s» — теперь её можно изучить" % DBTechniques.name_of(id), Color(0.75, 1.0, 0.75))
 
 func _ally_join(n, r: Dictionary) -> void:
 	n.set_meta("ally_follow", Game.game_time + 0.05)
@@ -1038,6 +1120,31 @@ static func _legacy(r: Dictionary, era: int) -> void:
 	order.rel.grudge = 0.0 if friendly else 1.1
 	order.rel.state = rel_state(order)
 	(r.heirs as Array).append(str(order.id))
+
+# ============================================================ beasts of the ages
+## Rules for each of the 40 beast bosses (DBBeasts), from what the beast is:
+## titans are final (they die for good); world beasts roam and may retreat
+## to recover once; dungeon lords can only fall back deeper into their own
+## lair. Conditions, changes on return and what it may learn are listed.
+static func beast_rules(id: String) -> Dictionary:
+	var e: Dictionary = DBBeasts.boss(id)
+	if e.is_empty():
+		return {}
+	var cat := str(e.get("cat", "dungeon"))
+	var r := {"id": id, "name": str(e.name), "era": int(e.era), "cat": cat}
+	match cat:
+		"titan":
+			r.merge({"can_retreat": false, "can_return": false, "max_returns": 0, "retreat_to": "—",
+				"conditions": "не отступает: бьётся до конца", "changes": "—", "learnable": [], "final_death": true})
+		"world":
+			r.merge({"can_retreat": true, "can_return": true, "max_returns": 1, "retreat_to": "своё логово / дальние земли",
+				"conditions": "≤ 22% здоровья, путь отхода открыт, не загнан в угол", "changes": "шрамы и наросты на ранах, сильнее на 1 ступень, ярость при встрече",
+				"learnable": ["lt_titan_fist", "lt_storm_carapace"] if int(e.era) >= 1 else ["lt_titan_fist"], "final_death": false})
+		_:
+			r.merge({"can_retreat": true, "can_return": true, "max_returns": 1, "retreat_to": "глубже в своё подземелье",
+				"conditions": "≤ 22% здоровья и есть проход вглубь логова; в закрытой арене — не отступает", "changes": "залеченные раны, восстановленная броня, новая фаза атак",
+				"learnable": [], "final_death": false})
+	return r
 
 # ============================================================ runtime
 func _process(delta: float) -> void:
@@ -1122,6 +1229,8 @@ static func track(a, kind := "") -> Dictionary:
 	if a.get("data") != null and a.data != null:
 		var w: Dictionary = a.data.inv.equipped("main")
 		extra["weapon"] = str(w.get("base", ""))
+	if a.get("rig") is HumanoidRig:
+		extra["base_look"] = (a.rig as HumanoidRig).look.duplicate(true)
 	r = create(str(a.display_name), k, str(a.get("def_id")), extra)
 	bind_light(a, r)
 	if inst != null:
@@ -1137,5 +1246,9 @@ static func boss_rules(b) -> Dictionary:
 	var era_bosses: Array = DBEras.era(Profile.current_era).get("bosses", [])
 	var final: bool = str(b.boss_id) == "chronos_avatar" or (not era_bosses.is_empty() and str(era_bosses.back()) == str(b.boss_id))
 	var d: Dictionary = b.def if b.get("def") != null else {}
+	if d.get("beast", false) and DBBeasts.has_boss(str(b.boss_id)):
+		var br := beast_rules(str(b.boss_id))
+		return {"final": bool(br.final_death) or final, "can_return": bool(br.can_return) and not final, "can_retreat": bool(br.can_retreat) and not final,
+			"max_returns": int(br.max_returns), "lair": [b.global_position.x, b.global_position.z], "phylactery": false}
 	return {"final": final, "can_return": not final, "can_retreat": not final and not d.get("immobile", false), "max_returns": 2,
 		"lair": [b.global_position.x, b.global_position.z], "phylactery": str(d.get("school", "")) == "necro" or str(b.boss_id).contains("lich")}

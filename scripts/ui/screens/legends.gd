@@ -21,6 +21,7 @@ func build() -> void:
 	tabs.add_child(_tab_btns.fallen)
 	_tab_btns["hall"] = UITheme.button("Зал славы эпох", func(): _set_mode("hall"), 56, 220)
 	tabs.add_child(_tab_btns.hall)
+	tabs.add_child(UITheme.button("Хроники соперников", func(): manager.open("rivals"), 56, 260))
 	var row := HBoxContainer.new()
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 14)

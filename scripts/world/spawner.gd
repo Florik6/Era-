@@ -213,6 +213,8 @@ func spawn_enemy(id: String, pos: Vector3, lvl: int = -1) -> Actor:
 	if a is NPC:
 		a.base_hp_override = d.hp * scale_f
 		a.refresh_gear()
+		if d.get("team", "") != "summon":
+			DBTechniques.seed_npc(a, 0.1 + (0.2 if d.get("elite", false) else 0.0))     # a few NPCs know an art or two
 	a.hp = a.max_hp
 	if a.elite:
 		name_tag(a, Color(1.0, 0.55, 0.4))

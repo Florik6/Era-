@@ -409,6 +409,9 @@ func known_actives(cat: String) -> Array:
 	for id in class_skills:
 		if DBAbilities.get_ab(id).get("type", "") == "active" and not id in out:
 			out.append(id)
+	for id in techniques:
+		if DBTechniques.has(str(id)) and not id in out:
+			out.append(id)
 	return out
 
 ## Fill empty slots with sensible defaults (actives first, then spells).

@@ -25,6 +25,8 @@ const SCREENS := {
 	"storage": "res://scripts/ui/screens/storage.gd",
 	"inspect": "res://scripts/ui/screens/inspect.gd",
 	"tech": "res://scripts/ui/screens/tech.gd",
+	"arts": "res://scripts/ui/screens/arts.gd",
+	"rivals": "res://scripts/ui/screens/rivals.gd",
 }
 
 var stack: Array = []

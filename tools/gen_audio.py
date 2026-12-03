@@ -1047,6 +1047,95 @@ def S_stone_hit():
     return np.tanh(1.5 * x)
 
 
+# ---- Legendary Arts (original procedural sounds, 0.16.0)
+def S_art_spiral():
+    t = T(1.0)
+    rot = 0.5 + 0.5 * np.sin(TAU * (18 + 22 * t) * t)          # the sphere's rotation
+    x = 0.5 * fm(t, 180 + 260 * t, ratio=2.01, index=2.5, tau=2.0) * (0.6 + 0.4 * rot)
+    x += 0.35 * tone(t, 90 + 120 * t) * (0.5 + 0.5 * rot)
+    x += 0.45 * whoosh(1.0, 400, 2600, 2.0, 0.6)
+    return np.tanh(1.6 * x) * eadsr(t, 0.8, 0.05, 0.2, 0.9, 0.2)
+
+
+def S_art_blackfire():
+    t = T(1.0)
+    x = 0.7 * ffilt(N(len(t)), lo=60, hi=900) * eadsr(t, 0.7, 0.08, 0.2, 0.8, 0.25)
+    cr = np.zeros(len(t))
+    for i in range(60):
+        k = int(rng.uniform(0, len(t) - 200))
+        cr[k:k + 40] += rng.uniform(0.3, 1.0) * np.exp(-np.arange(40) / 6.0) * rng.choice([-1, 1])
+    x += 0.5 * ffilt(cr, lo=900, hi=6000)
+    x += 0.4 * tone(t, 55) * eadsr(t, 0.7, 0.1, 0.2, 0.8, 0.25)
+    return np.tanh(1.4 * x)
+
+
+def S_art_chirp():
+    t = T(1.2)
+    x = np.zeros(len(t))
+    step = int(0.016 * SR)
+    for k in range(0, len(t) - step, step):
+        tt = T(0.014)
+        f0 = rng.uniform(3200, 4200)
+        place(x, np.sin(TAU * (f0 * tt + 9000 * tt * tt)) * np.hanning(len(tt)), k)
+    x *= eadsr(t, 1.0, 0.03, 0.1, 0.9, 0.15)
+    x += 0.5 * ffilt(N(len(t)), lo=2500, hi=9000) * (0.5 + 0.5 * np.abs(np.sin(TAU * 31 * t))) * eadsr(t, 1.0, 0.03, 0.1, 0.8, 0.15)
+    return np.tanh(1.3 * x)
+
+
+def S_art_tide():
+    t = T(1.2)
+    sweep = np.interp(t, [0, 0.5, 1.2], [300, 1600, 250])
+    x = 0.8 * svf(N(len(t)), sweep, q=2.5, mode="bp") * eadsr(t, 0.9, 0.2, 0.3, 0.8, 0.3)
+    for i in range(18):
+        k = int(rng.uniform(0, len(t) - 2000))
+        bt = T(0.05)
+        place(x, 0.25 * np.sin(TAU * np.interp(bt, [0, 0.05], [rng.uniform(500, 900), rng.uniform(1200, 2000)]) * bt) * eperc(bt, 0.002, 0.015), k)
+    return np.tanh(1.3 * x)
+
+
+def S_art_mirror():
+    t = T(0.9)
+    x = np.zeros(len(t))
+    for f, d in ((1320, 0.0), (1975, 0.05), (2640, 0.1), (3517, 0.16)):
+        x += 0.3 * np.roll(metal(t, f, taus=(0.5, 0.35, 0.2, 0.12, 0.08)), int(d * SR))
+    rev = (t / 0.9) ** 2 * ffilt(N(len(t)), lo=4000, hi=10000) * 0.3
+    return np.tanh(1.2 * (x + rev[::-1]))
+
+
+def S_art_seal():
+    t = T(0.6)
+    x = 0.8 * ffilt(N(len(t)), lo=800, hi=5000) * eperc(t, 0.0005, 0.012)
+    x += 0.5 * np.roll(ffilt(N(len(t)), lo=800, hi=5000) * eperc(t, 0.0005, 0.012), int(0.07 * SR))
+    x += 0.4 * fm(t, expsweep(t, 600, 1400, 0.6), ratio=3.0, index=1.2, tau=0.4) * np.clip((t - 0.08) / 0.05, 0, 1)
+    return np.tanh(1.4 * x)
+
+
+def S_art_avatar():
+    t = T(1.6)
+    env = eadsr(t, 1.2, 0.25, 0.3, 0.85, 0.35)
+    x = 0.45 * formant_voice(t, 82 * (1 + 0.01 * np.sin(TAU * 5 * t)), FORM_AH, nh=40) * env
+    x += 0.35 * formant_voice(t, 123 * (1 + 0.01 * np.sin(TAU * 4 * t)), FORM_AH, nh=30) * env
+    x += 0.8 * thump(t, 70, 32, 0.25)
+    return np.tanh(1.5 * x)
+
+
+def S_art_pulse():
+    t = T(0.8)
+    x = 0.9 * thump(t, 75, 40, 0.07) + 0.7 * np.roll(thump(t, 70, 38, 0.07), int(0.22 * SR))
+    x += 0.3 * ffilt(N(len(t)), lo=80, hi=500) * eadsr(t, 0.6, 0.05, 0.2, 0.6, 0.2)
+    return np.tanh(1.6 * x)
+
+
+def S_art_ascend():
+    t = T(2.0)
+    x = np.zeros(len(t))
+    for i, f in enumerate((220, 277.2, 329.6, 440, 554.4)):
+        x += 0.22 * fm(t, f * (1 + 0.4 * t / 2.0), ratio=2.0, index=1.0, tau=3.0) * np.clip((t - 0.12 * i) / 0.3, 0, 1)
+    x += 0.3 * whoosh(2.0, 300, 5000, 1.5, 0.5)
+    x += 0.9 * np.roll(thump(t, 90, 35, 0.3), int(1.5 * SR)) * (t > 1.5)
+    return np.tanh(1.4 * x) * eadsr(t, 1.8, 0.1, 0.3, 0.9, 0.2)
+
+
 SFX = {
     "parry_ring": S_parry_ring, "impact_heavy": S_impact_heavy, "slash_air": S_slash_air, "ground_crack": S_ground_crack,
     "ultimate_boom": S_ultimate_boom, "elec_crackle": S_elec_crackle, "ice_crack": S_ice_crack, "dark_hum": S_dark_hum,
@@ -1072,6 +1161,8 @@ SFX = {
     "drip": S_drip, "cave_wind": S_cave_wind, "growl_far": S_growl_far, "rock_crumble": S_rock_crumble,
     "slime": S_slime, "shriek": S_shriek, "buzz": S_buzz, "wing_flap": S_wing_flap,
     "beast_roar": S_beast_roar, "stone_hit": S_stone_hit,
+    "art_spiral": S_art_spiral, "art_blackfire": S_art_blackfire, "art_chirp": S_art_chirp, "art_tide": S_art_tide,
+    "art_mirror": S_art_mirror, "art_seal": S_art_seal, "art_avatar": S_art_avatar, "art_pulse": S_art_pulse, "art_ascend": S_art_ascend,
 }
 LOOPS = {"rain_loop": L_rain, "wind_loop": L_wind, "night_loop": L_night, "magic_storm_loop": L_magic_storm}
 
@@ -2006,6 +2097,13 @@ def gen_music(only=None):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
+    if args and args[0] == "only":          # regenerate only the named effects (keeps the others byte-identical)
+        os.makedirs(SFX_DIR, exist_ok=True)
+        for name in args[1:]:
+            x = norm(fade(SFX[name](), SR, 0.001, 0.015), 0.89)
+            write_wav(os.path.join(SFX_DIR, name + ".wav"), x)
+            print("sfx", name)
+        sys.exit(0)
     if not args or "sfx" in args:
         gen_sfx()
     if not args or "music" in args:
