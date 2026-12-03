@@ -1,4 +1,4 @@
-# ANDROID BUILD REPORT — ERA: Восхождение 0.16.0
+# ANDROID BUILD REPORT — ERA: Восхождение 0.16.1
 
 Разработка ведётся только для Android: iOS и IPA в этой версии не собирались и не менялись.
 
@@ -6,10 +6,12 @@
 
 | Файл | Размер | SHA-256 |
 |---|---|---|
-| `builds/android/ERA_Ascension_Android.apk` — основная сборка (рендер Mobile/Vulkan, авто-откат на OpenGL ES 3) | 64 106 525 байт | `8ba17fed301ab790f62156dd0786004aebcce58c1ebd51d26de8152d3341e2cc` |
-| `builds/android/ERA_Ascension_Android_GL.apk` — совместимая сборка (рендер GL Compatibility, OpenGL ES 3) | 64 106 525 байт | `198614d04f73f9096abe7a4bba36376cc33a9cd0707d6a73f912be47baf616ff` |
+| `builds/android/ERA_Ascension_Android.apk` — основная сборка (рендер Mobile/Vulkan, авто-откат на OpenGL ES 3) | 64 217 622 байт | `2f29960be67a880bf9333fe722d0a6460e09858e85db02b9253b233e2496b60a` |
+| `builds/android/ERA_Ascension_Android_GL.apk` — совместимая сборка (рендер GL Compatibility, OpenGL ES 3) | 64 217 622 байт | `be3bb2689ed317bc98e1e3b24a3e783ca44729c0e10663ccd52848dd01a5198f` |
 
-Те же файлы лежат в `dist/ERA_Ascension.apk` и `dist/ERA_Ascension_GL.apk` (байт в байт); там же `dist/ERA_Ascension_Source.zip` — исходники без ключей подписи.
+Размеры файлов совпали, но содержимое разное: файл аргументов запуска `assets/_cl_` занимает 94 и 169 байт, хеши отличаются. Разницу в длине, по-видимому, поглощает выравнивание внутри пакета.
+
+Те же файлы лежат в `dist/ERA_Ascension.apk` и `dist/ERA_Ascension_GL.apk` (байт в байт). Там же `dist/ERA_Ascension_Source.zip` — исходники без ключей подписи.
 
 Прямые ссылки (работают после отправки коммита в ветку `claude/era-ascension-android-rpg-kf1ila`):
 - https://github.com/Florik6/Era-/raw/claude/era-ascension-android-rpg-kf1ila/builds/android/ERA_Ascension_Android.apk
@@ -18,23 +20,30 @@
 ## Как собрано
 - Godot 4.7.1 stable, официальные шаблоны экспорта 4.7.1 (template-based export, без Gradle).
 - Команда: `tools/build_apk.sh release` — собирает оба пресета, «Android» и «Android GL».
-- Подпись: apksigner (build-tools 34.0.0), схемы v2/v3, тот же ключ релиза, что у прошлых версий. Поэтому 0.16.0 ставится поверх как обновление, сохранения остаются (старые сохранения просто начинают с пустой хроники соперников и без изученных техник).
+- Подпись: apksigner (build-tools 34.0.0), схемы v2/v3, тот же ключ релиза, что у прошлых версий. 0.16.1 ставится поверх 0.16.0 как обновление, сохранения остаются. Изученные техники при первой загрузке сами встают на новую панель «Техники».
 - Ключ и пароль хранятся только локально: `android/release.keystore` и `android/release_pass.txt` в `.gitignore`, в репозиторий и архив исходников не попадают.
 
 ## Проверка (выполнена)
 | Проверка | Результат |
 |---|---|
 | `apksigner verify` | Verifies, v2 и v3 (оба файла) |
-| Сертификат подписи | SHA-256 `c782a0b8…a0d4` у обоих, совпадает с прошлыми версиями |
-| Манифест | `com.eraascension.game`, `versionCode 19`, `versionName 0.16.0`, minSdk 24, targetSdk 36 |
-| Аргументы GL-сборки | `assets/_cl_` содержит `--rendering-method gl_compatibility --rendering-driver …` |
-| Данные игры | в `assets/` есть новые скрипты (`arts_fx`, `db_techniques`, `rivals`, экраны `arts` и `rivals`), звуки `art_*` и `k_*`, импортированные модели и текстуры из `assets/thirdparty` |
-| Запуск упакованных данных | `assets/` из APK запущены настольным Godot 4.7.1 со встроенным `--smoke-test`: меню → мир (1,9 с) → бой → сохранение → `ok=true`, версия 0.16.0. **Это не запуск на Android**, а проверка, что в пакете ничего не потеряно |
-| Все скрипты компилируются | `tools/check.sh`: 168 файлов, 0 ошибок |
+| Сертификат подписи | SHA-256 `c782a0b85ba035e1c7923187d6284cf3668b12f97886ad335822d7c13c22a0d4` у обоих, совпадает с прошлыми версиями |
+| Манифест | `com.eraascension.game`, `versionCode 20`, `versionName 0.16.1`, minSdk 24, targetSdk 36 (оба файла) |
+| Аргументы GL-сборки | `assets/_cl_` содержит `--rendering-method gl_compatibility --rendering-driver opengl3` |
+| Данные игры | в `assets/` есть экраны `arts`, `skills`, `pause` и остальные скрипты (344 файла `.gd*`). Тестов и отчётов в пакете нет |
+| Запуск упакованных данных | `assets/` из APK запущены настольным Godot 4.7.1 со встроенным `--smoke-test`: меню → мир (1,9 с) → бой (враг получил урон) → сохранение → `done ok=true`, версия 0.16.1. После этого процесс сам не закрылся и был остановлен по тайм-ауту. **Это не запуск на Android**, а проверка, что в пакете ничего не потеряно |
+| Все скрипты компилируются | `tools/check.sh`: 171 файл, 0 ошибок |
 
 ## Чего НЕ было
 - **Установки и запуска на реальном Android-устройстве или эмуляторе**: в среде нет ни того, ни другого. FPS, нагрев, память на телефоне и сенсорное управление на экране телефона не измерены.
 - Публикации в Google Play (не требовалась).
+
+## Что нового в 0.16.1
+- **Hotfix: легендарные техники можно применить** — `reports/LEGENDARY_ARTS_HOTFIX_REPORT.md`:
+  - экран «Легендарные техники» с 10 категориями и карточками;
+  - «НАЗНАЧИТЬ НА ПАНЕЛЬ» с выбором ячейки, отдельная панель «Техники» (переключатель ⇄);
+  - мана и КД на кнопках, понятные отказы вместо молчания, миграция старых сохранений;
+  - проверка всех 100 техник касаниями в меню и на HUD.
 
 ## Что нового в 0.16.0
 - **Chronicles of Rivals & Legendary Arts** — `reports/RIVALS_ARTS_REPORT.md`:
