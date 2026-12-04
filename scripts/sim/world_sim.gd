@@ -125,7 +125,7 @@ func _update_active() -> void:
 		return
 	for id in world.legends.recs:
 		var r: Dictionary = world.legends.recs[id]
-		if not r.alive or active.has(id) or r.role == "boss":
+		if not r.alive or active.has(id) or r.role == "boss" or r.get("in_rift", false):
 			continue
 		var rp := Vector3(r.pos[0], 0, r.pos[1])
 		if rp.distance_to(pp) < ACTIVE_R:
@@ -161,7 +161,7 @@ func _background_step(dt: float) -> void:
 	var pp: Vector3 = world.player.global_position
 	for id in ids:
 		var r: Dictionary = recs[id]
-		if not r.alive or active.has(id) or r.role == "boss":
+		if not r.alive or active.has(id) or r.role == "boss" or r.get("in_rift", false):
 			continue
 		var p := Vector2(r.pos[0], r.pos[1])
 		var gp := Vector2(r.goal_pos[0], r.goal_pos[1])
@@ -206,14 +206,14 @@ func _background_step(dt: float) -> void:
 	for i in 3:
 		var a_id = ids[rng.randi() % ids.size()]
 		var a: Dictionary = recs[a_id]
-		if not a.alive or active.has(a_id) or a.role == "boss":
+		if not a.alive or active.has(a_id) or a.role == "boss" or a.get("in_rift", false):
 			continue
 		var ap := Vector2(a.pos[0], a.pos[1])
 		for b_id in ids:
 			if b_id == a_id or active.has(b_id):
 				continue
 			var b: Dictionary = recs[b_id]
-			if not b.alive or b.role == "boss":
+			if not b.alive or b.role == "boss" or b.get("in_rift", false):
 				continue
 			if ap.distance_to(Vector2(b.pos[0], b.pos[1])) < 60.0:
 				var hostile: bool = (a.faction != "" and b.faction != "" and world.factions.at_war(a.faction, b.faction)) or (a.faction == "" and b.faction == "" and rng.randf() < 0.35 * DBActors.ARCHETYPES.get(a.archetype, {}).get("aggr", 0.5))

@@ -52,6 +52,7 @@ var player: Player
 var ext := {}                 # optional subsystems: road_encounters, living_pois, tracking, discovery, traces, cinematic
 var _death_pending := false
 var _rift_picked: Array = []
+var _rift_run := {}            # FACTIONS & RIFTS §13: stats of the current rift for the results screen
 var _base_env := {}
 
 func _ready() -> void:
@@ -115,7 +116,8 @@ func _ready() -> void:
 			["beasts", "res://scripts/sim/beast_world.gd"], ["rivals", "res://scripts/sim/rivals.gd"],
 			["faction_ops", "res://scripts/sim/faction_ops.gd"], ["territory", "res://scripts/sim/territory.gd"],
 			["challenges", "res://scripts/sim/challenges.gd"], ["relic_hunters", "res://scripts/sim/relic_hunters.gd"],
-			["chains", "res://scripts/sim/quest_chains.gd"]]:
+			["chains", "res://scripts/sim/quest_chains.gd"], ["era_acts", "res://scripts/sim/era_activities.gd"],
+			["ventures", "res://scripts/sim/bot_ventures.gd"]]:
 		if not spec[0] in DISABLED_SUBSYSTEMS:
 			_attach_optional(spec[0], spec[1])
 	cam = GameCamera.new()
@@ -471,6 +473,9 @@ func map_markers(minimap: bool = false) -> Array:
 	var chs = sys("challenges")
 	if chs and chs.has_method("markers"):
 		out.append_array(chs.markers())
+	var eas = sys("era_acts")
+	if eas and eas.has_method("markers"):
+		out.append_array(eas.markers())
 	var tr = sys("tracking")
 	if tr:
 		for t in tr.active_trails():
@@ -575,6 +580,8 @@ func _populate_settlement(s: Dictionary) -> void:
 		arr.append_array(Challenges.inst.spawn_arbiter(s))
 	if QuestChains.inst != null and QuestChains.inst.world == self:
 		arr.append_array(QuestChains.inst.spawn_fences(s))
+	if EraActivities.inst != null and EraActivities.inst.world == self:
+		arr.append_array(EraActivities.inst.spawn_herald(s))
 	settlement_npcs[s.id] = arr
 	if quests:
 		quests.on_settlement_visited(s)
@@ -613,6 +620,8 @@ func activity_points(sid: String) -> Array:
 func _on_actor_killed(victim, killer) -> void:
 	if not is_instance_valid(victim):
 		return
+	if dimension != "" and not _rift_run.is_empty() and killer != null and is_instance_valid(killer) and (killer == player or killer.get("owner_actor") == player):
+		_rift_run.kills = int(_rift_run.get("kills", 0)) + 1
 	if victim is Actor and not victim.is_player:
 		var xp: int = victim.xp_value()
 		if victim.team != "summon" and victim.team != "player":
@@ -780,6 +789,7 @@ func enter_dimension(kind: String, opts: Dictionary = {}) -> void:
 		_teleport(boss, d.center + Vector3(0, 0, -10))
 		boss.arena_center = d.center
 		boss.can_escape = false
+	_rift_run = {"t0": Time.get_ticks_msec(), "gold": player.data.gold, "xp": player.data.xp, "lvl": player.data.level, "kills": 0, "title": d.title}
 	Audio.play_sfx("portal_enter")
 	Audio.play_music("boss" if boss != null or kind == "chronos_trial" else "rift")
 	VFX.ring(tp, 4.0, Color(0.6, 0.3, 1.0), 0.8)
@@ -837,6 +847,7 @@ func leave_dimension(success: bool = true) -> void:
 	if TimeFX.inst:
 		TimeFX.inst.clear_all("leave_dimension")
 	var kind := dimension
+	var summary := rift_summary(success)
 	dimension = ""
 	_rift_picked.clear()
 	if terrain and terrain.has_method("force_load_around"):
@@ -857,6 +868,50 @@ func leave_dimension(success: bool = true) -> void:
 	portal_block_until = Time.get_ticks_msec() + 6000
 	player.apply_status("invuln", 2.0)
 	Events.dimension_left.emit(kind)
+	if not summary.is_empty():
+		_log_rift(summary)
+		get_tree().create_timer(0.6, false).timeout.connect(func(): show_rift_summary(summary))
+
+## FACTIONS & RIFTS §13 — what the hero brought out of a cleared rift.
+func rift_summary(success: bool) -> Dictionary:
+	if not success or dim_node == null or _rift_run.is_empty() or dim_node.get("challenge") != null:
+		return {}
+	if not (dim_node.get("expedition") == true and dim_node.get("done") == true):
+		return {}
+	var items: Array = []
+	for rec in _rift_picked:
+		var uid = rec.uid if rec is Dictionary else rec
+		var it: Dictionary = player.data.inv.find(int(uid))
+		if it.is_empty() and rec is Dictionary and str(rec.base) != "":
+			it = {"base": str(rec.base), "qty": int(rec.qty)}
+		if not it.is_empty():
+			var nm: String = ItemDB.display_name(it) if it.has("uid") else str(ItemDB.base(str(it.base)).get("name", it.base))
+			items.append(nm + ((" ×%d" % int(it.get("qty", 1))) if int(it.get("qty", 1)) > 1 else ""))
+	var lv_gain: int = player.data.level - int(_rift_run.lvl)
+	return {"title": str(_rift_run.title), "secs": int((Time.get_ticks_msec() - int(_rift_run.t0)) / 1000), "kills": int(_rift_run.kills),
+		"gold": player.data.gold - int(_rift_run.gold), "xp": (player.data.xp - int(_rift_run.xp)) if lv_gain == 0 else -1, "levels": lv_gain,
+		"items": items, "day": Game.day() + 1}
+
+func _log_rift(s: Dictionary) -> void:
+	if not Game.world_state.has("rift_log"):
+		Game.world_state["rift_log"] = []
+	var rl: Array = Game.world_state.rift_log
+	rl.append(s)
+	while rl.size() > 20:
+		rl.pop_front()
+
+func show_rift_summary(s: Dictionary) -> void:
+	if ui == null or s.is_empty():
+		return
+	var lines: Array = ["[b]%s[/b] — пройден" % s.title,
+		"Время: %d:%02d   ·   Побед: %d" % [int(s.secs) / 60, int(s.secs) % 60, int(s.kills)],
+		"Золото: %+d   ·   %s" % [int(s.gold), ("Опыт: +%d" % int(s.xp)) if int(s.xp) >= 0 else ("Новый уровень! (+%d)" % int(s.levels))]]
+	if s.items.is_empty():
+		lines.append("Предметов не найдено.")
+	else:
+		lines.append("[color=#ffd36b]Добыча (%d):[/color]\n  • %s" % [s.items.size(), "\n  • ".join(s.items)])
+	ui.open("dialog", {"title": "Итоги разлома", "text": "\n".join(lines), "portrait_color": Color(0.7, 0.5, 1.0),
+		"options": [{"text": "Продолжить", "cb": func(): pass}]})
 
 func _teleport(a: Node3D, p: Vector3) -> void:
 	a.global_position = p

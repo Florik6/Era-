@@ -36,6 +36,11 @@ var event_lbl: Label
 var cap_box: VBoxContainer     # control point: defenders / capture / hold / retake progress
 var cap_lbl: Label
 var cap_bar: ProgressBar
+var fac_card: PanelContainer    # FACTIONS & RIFTS §13: tap → «Моя группировка»
+var fac_lbl: Label
+var fac_bar: ProgressBar
+var event_card: PanelContainer  # tap → current events in detail
+var _card_t := 0.0
 var _boss = null
 var _banner_t := 0.0
 var _banner_queue: Array = []
@@ -287,7 +292,7 @@ func _build_topright() -> void:
 	btns.add_theme_constant_override("separation", 8)
 	btns.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(btns)
-	for spec in [["map", "map"], ["skills", "skills"], ["bag", "inventory"], ["menu", "pause"]]:
+	for spec in [["journal", "journal"], ["map", "map"], ["skills", "skills"], ["bag", "inventory"], ["menu", "pause"]]:
 		var b := IconButton.new(spec[0])
 		var nm: String = spec[1]
 		b.pressed.connect(func():
@@ -302,11 +307,33 @@ func _build_topright() -> void:
 	time_lbl = _label(13, Color(0.9, 0.9, 0.85))
 	time_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	col.add_child(time_lbl)
+	# faction card (only for members): emblem colour, organisation, rank, progress to the next rank
+	fac_card = _card(Color(0.9, 0.75, 0.4))
+	fac_card.gui_input.connect(func(e): _card_tap(e, "my_faction"))
+	col.add_child(fac_card)
+	var fv := VBoxContainer.new()
+	fv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fv.add_theme_constant_override("separation", 2)
+	fac_card.add_child(fv)
+	fac_lbl = _label(13, Color(1, 0.95, 0.85))
+	fac_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	fv.add_child(fac_lbl)
+	fac_bar = ProgressBar.new()
+	fac_bar.show_percentage = false
+	fac_bar.custom_minimum_size = Vector2(200, 5)
+	fac_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fv.add_child(fac_bar)
+	fac_card.visible = false
+	# current events (tap for details)
+	event_card = _card(Color(1.0, 0.6, 0.35))
+	event_card.gui_input.connect(func(e): _card_tap(e, "events"))
+	col.add_child(event_card)
 	event_lbl = _label(14, Color(1.0, 0.7, 0.4))
 	event_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	event_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	event_lbl.custom_minimum_size = Vector2(200, 0)
-	col.add_child(event_lbl)
+	event_card.add_child(event_lbl)
+	event_card.visible = false
 	fps_lbl = _label(12, Color(0.6, 1.0, 0.6))
 	fps_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	col.add_child(fps_lbl)
@@ -566,7 +593,10 @@ func _process(delta: float) -> void:
 	if Settings.show_fps:
 		fps_lbl.text = "FPS %d" % Engine.get_frames_per_second()
 	_update_objective(pl, delta)
-	event_lbl.text = Game.world.director.status_text() if (Game.world and Game.world.get("director") and Game.world.director != null and Game.world.director.has_method("status_text")) else ""
+	_card_t -= delta
+	if _card_t <= 0.0:
+		_card_t = 0.5
+		_update_cards(pl)
 	# boss bar
 	if _boss != null and is_instance_valid(_boss) and not _boss.is_dead and _boss.global_position.distance_to(pl.global_position) < 50.0:
 		boss_box.visible = true
@@ -635,6 +665,90 @@ func _update_objective(pl, delta: float) -> void:
 	else:
 		objective_lbl.visible = false
 	objective_pill.reset_size()
+
+# ---------------------------------------------------------------- FACTIONS & RIFTS §13 cards
+func _card(border: Color) -> PanelContainer:
+	var c := PanelContainer.new()
+	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	c.size_flags_horizontal = Control.SIZE_SHRINK_END
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.05, 0.08, 0.6)
+	sb.set_corner_radius_all(10)
+	sb.border_color = Color(border, 0.45)
+	sb.set_border_width_all(1)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	c.add_theme_stylebox_override("panel", sb)
+	return c
+
+func _card_tap(e: InputEvent, what: String) -> void:
+	var tap: bool = (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventScreenTouch and e.pressed)
+	if not tap or Game.world == null or Game.world.ui == null:
+		return
+	Audio.play_sfx("ui_click")
+	if what == "events":
+		open_events()
+	else:
+		Game.world.ui.open(what)
+
+func _update_cards(pl) -> void:
+	var w = Game.world
+	var in_world: bool = w != null and String(w.get("dimension")) == "" and w.get("factions") != null and w.factions != null
+	var m: String = w.factions.member_of() if in_world and w.factions.has_method("member_of") else ""
+	fac_card.visible = m != ""
+	if m != "":
+		var f: Dictionary = DBEras.faction(m)
+		var rep: float = w.factions.rep(m)
+		var ri: int = clampi(int(w.factions.rank(m)), 0, DBEras.RANK_REP.size() - 1)
+		var next_rep: float = float(DBEras.RANK_REP[mini(ri + 1, DBEras.RANK_REP.size() - 1)])
+		var cur_rep: float = float(DBEras.RANK_REP[ri])
+		fac_lbl.text = "◆ %s · %s" % [f.get("name", m), w.factions.rank_name(m)]
+		fac_lbl.add_theme_color_override("font_color", f.get("color", Color(1, 1, 1)).lerp(Color(1, 1, 1), 0.35))
+		fac_bar.max_value = maxf(1.0, next_rep - cur_rep)
+		fac_bar.value = clampf(rep - cur_rep, 0.0, fac_bar.max_value)
+	var txt := event_text(pl)
+	event_lbl.text = txt
+	event_card.visible = txt != ""
+
+## Active world events, nearest first, one line each (both event directors).
+func event_text(pl) -> String:
+	var w = Game.world
+	if w == null or String(w.get("dimension")) != "":
+		return ""
+	var parts: Array = []
+	if w.get("director") != null and w.director != null and w.director.has_method("status_text"):
+		var st: String = w.director.status_text()
+		if st != "":
+			parts.append(st)
+	var e2 = w.sys("events2") if w.has_method("sys") else null
+	if e2 != null and e2.get("active") != null:
+		for e in e2.active:
+			if e.get("state", "") != "running":
+				continue
+			var dist: float = pl.global_position.distance_to(e.pos) if e.has("pos") else 0.0
+			var mins: int = maxi(0, int((float(e.until) - Game.game_time) * 24.0 * 60.0))
+			parts.append("%s · %d м · %d мин" % [e.tpl.name, int(dist), mins])
+			if parts.size() >= 3:
+				break
+	return "\n".join(parts)
+
+func open_events() -> void:
+	var w = Game.world
+	var lines: Array = []
+	if w.get("director") != null and w.director != null and w.director.get("events") != null:
+		for e in w.director.events:
+			lines.append("[b]%s[/b] — %d м от вас" % [e.name, int(w.player.global_position.distance_to(e.pos))])
+	var e2 = w.sys("events2") if w.has_method("sys") else null
+	if e2 != null and e2.get("active") != null:
+		for e in e2.active:
+			if e.get("state", "") != "running":
+				continue
+			lines.append("[b]%s[/b] — %s\n   [color=#ffd36b]Цель:[/color] %s\n   [color=#aaaaaa]%d м от вас, ещё %d мин[/color]" % [e.tpl.name, e.tpl.desc, (e.objective if str(e.objective) != "" else "посмотреть, чем всё кончится"),
+				int(w.player.global_position.distance_to(e.pos)), maxi(0, int((float(e.until) - Game.game_time) * 1440.0))])
+	w.ui.open("dialog", {"title": "Текущие события", "text": "\n\n".join(lines) if not lines.is_empty() else "Сейчас ничего не происходит.",
+		"options": [{"text": "Закрыть", "cb": func(): pass}]})
 
 func _objective_details(obj: String) -> String:
 	var q: Dictionary = {}

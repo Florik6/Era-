@@ -169,6 +169,23 @@ func describe(ev: Dictionary) -> String:
 			return "%s: %s%s." % [nm(ev, 0), x.get("text", "слухи подтвердились"), at]
 		"dungeon_cleared":
 			return "%s прошёл(ла) подземелье «%s»." % [nm(ev, 0), x.get("dungeon", "")]
+		# ---- FACTIONS & RIFTS
+		"activity_done":
+			return "%s: занятие «%s» выполнено%s." % [nm(ev, 0), x.get("activity", ""), at]
+		"challenge_won":
+			return "%s прошёл(ла) испытание «%s»." % [nm(ev, 0), x.get("trial", "")]
+		"hunt_won":
+			return "%s первым(ой) добыл(а) трофей «%s»%s." % [nm(ev, 0), x.get("quarry", ""), at]
+		"boss_pursuit":
+			return "%s настиг(ла) беглого босса «%s» по ту сторону портала." % [nm(ev, 0), x.get("boss", nm(ev, 1))]
+		"rift_entered":
+			return "%s ушёл(ла) в разлом «%s»." % [nm(ev, 0), x.get("rift", "")]
+		"rift_returned":
+			return "%s вернулся(ась) из разлома «%s». Добыча: %s." % [nm(ev, 0), x.get("rift", ""), x.get("item", "—")]
+		"rift_lost":
+			return "%s не вернулся(ась) из разлома «%s»." % [nm(ev, 0), x.get("rift", "")]
+		"defended":
+			return "%s помог(ла) отбить налёт%s." % [nm(ev, 0), at]
 	return ev.type
 
 func for_actor(id: String, limit: int = 60) -> Array:

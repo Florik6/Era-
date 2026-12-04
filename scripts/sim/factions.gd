@@ -209,6 +209,7 @@ func _do_join(fid: String) -> void:
 	Chronicle.record("faction_join", [world.player], {"pos_v3": world.player.global_position, "extra": {"faction": DBEras.faction(fid).name}})
 	Events.banner.emit("Вы вступили в организацию", DBEras.faction(fid).name, DBEras.faction(fid).color)
 	Profile.milestone("join_faction")
+	Profile.unlock("faction_joined")
 
 func leave() -> void:
 	var m := member_of()

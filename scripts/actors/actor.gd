@@ -116,6 +116,7 @@ var statuses := {}
 var riposte := false
 var shield_hp := 0.0
 var last_attacker = null
+var last_hit_school := ""          # school of the last damaging hit ("" = weapon / physical)
 var damage_log := {}
 var rewind_cd := 0.0
 var hit_count := 0
@@ -1242,6 +1243,7 @@ func take_damage(info: Dictionary) -> float:
 			VFX.burst(chest(), Color(0.85, 1.0, 1.0), 8, 0.2)
 			return 0.0
 	var amount: float = info.get("amount", 0.0)
+	last_hit_school = str(info.get("school", ""))
 	var from_dir := Vector3.ZERO
 	if src and is_instance_valid(src):
 		from_dir = (src.global_position - global_position)

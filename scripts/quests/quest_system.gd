@@ -43,6 +43,9 @@ func abandon(id: String) -> void:
 	for q in quests:
 		if q.id == id and q.get("abandonable", true):
 			quests.erase(q)
+			q.state = "abandoned"
+			if EraActivities.inst != null and EraActivities.inst.world == world:
+				EraActivities.inst.on_quest_gone(q)
 			Events.notify.emit("Задание отменено: " + q.title, Color(0.8, 0.8, 0.8))
 			return
 
@@ -445,5 +448,7 @@ func _fail(q: Dictionary, msg: String) -> void:
 	Events.quest_updated.emit(q)
 	if FactionOps.inst != null:
 		FactionOps.inst.on_quest_failed(q)
+	if EraActivities.inst != null and EraActivities.inst.world == world:
+		EraActivities.inst.on_quest_gone(q)
 	if not quests.is_empty() and tracked_quest().is_empty():
 		quests[0].tracked = true

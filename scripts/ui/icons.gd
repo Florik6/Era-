@@ -158,6 +158,11 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, s: float, col: Color 
 				var a := -PI * 0.5 + i * PI / 5.0
 				pts.append(Vector2(cos(a), sin(a)) * r)
 			_poly(ci, pts, c, s, col)
+		"journal":
+			_poly(ci, [Vector2(-0.6, -0.8), Vector2(0.55, -0.8), Vector2(0.55, 0.8), Vector2(-0.6, 0.8)], c, s, col)
+			_line(ci, [Vector2(-0.42, -0.8), Vector2(-0.42, 0.8)], c, s, Color(0, 0, 0, 0.45), maxf(1.0, w * 0.6))
+			for i in 3:
+				_line(ci, [Vector2(-0.22, -0.4 + i * 0.32), Vector2(0.38, -0.4 + i * 0.32)], c, s, Color(0, 0, 0, 0.5), maxf(1.0, w * 0.5))
 		"map":
 			_poly(ci, [Vector2(-0.8, -0.6), Vector2(-0.3, -0.75), Vector2(0.3, -0.55), Vector2(0.8, -0.7), Vector2(0.8, 0.6), Vector2(0.3, 0.75), Vector2(-0.3, 0.55), Vector2(-0.8, 0.7)], c, s, col)
 			_line(ci, [Vector2(-0.3, -0.7), Vector2(-0.3, 0.55)], c, s, Color(0, 0, 0, 0.35), maxf(1.0, w * 0.5))
