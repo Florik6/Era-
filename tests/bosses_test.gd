@@ -299,9 +299,12 @@ class H:
 		var swings_h := 0
 		var last_act = null
 		t = 0.0
-		# 40 s of a hero hammering the duelist from the front with real swings
-		# (the boss sees each wind-up; a perfect wall would parry them all)
-		while t < 40.0 and not b.is_dead:
+		# a hero hammering the duelist from the front with real swings (the boss
+		# sees each wind-up; a perfect wall would parry them all). It reacts only
+		# while it is not swinging itself and at most once per 10 s on «Обычный»,
+		# so a parry comes about once a minute: watch at least 40 s and until the
+		# first parry, at most 100 s
+		while (t < 40.0 or int(b.mind.stats.parries) == pr0) and t < 100.0 and not b.is_dead:
 			await get_tree().physics_frame
 			t += dt
 			drive(b, dt, true)
@@ -310,7 +313,7 @@ class H:
 				last_act = pl.act
 		var prs := int(b.mind.stats.parries) - pr0
 		var tries_p := int(b.mind.stats.parry_try) - tr0
-		ck("3 the swordsman parries some blows — never all of them", prs >= 1 and prs < swings_h * 0.5, "%d parries / %d tries of %d swings" % [prs, tries_p, swings_h])
+		ck("3 the swordsman parries some blows — never all of them", prs >= 1 and prs < swings_h * 0.5, "%d parries / %d tries of %d swings in %.0f s" % [prs, tries_p, swings_h, t])
 		ck("3 parries are rate-limited by a cool-down", tries_p <= int(t / float(b.mind.D.parry_cd)) + 2, "%d tries in %.0f s (cd %.0f)" % [tries_p, t, float(b.mind.D.parry_cd)])
 		# a shield knight: the guard breaks under heavy blows
 		gear(10, 0, "greatsword")
@@ -393,7 +396,9 @@ class H:
 		if not cons.is_empty():
 			var cc = cons[0]
 			t = 0.0
-			while t < 9.0:
+			# let it raise a servant, but break it before the ritual runs out
+			# by itself (35 s from its start, which may lie well before this)
+			while t < 9.0 and is_instance_valid(cc) and not cc.is_dead and float(cc.life) > 3.0:
 				await get_tree().physics_frame
 				t += dt
 				pl.hp = pl.max_hp
