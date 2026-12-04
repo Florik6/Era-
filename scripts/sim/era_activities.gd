@@ -86,6 +86,21 @@ const DEVICE_R := 8.0
 const ZONE_GAP := 22.0        # distance between stabilizers
 
 static var inst: EraActivities = null
+## WORLD MIND scenarios run on the same cores with a dynamic definition
+## ("wm:<scenario>"), rebuilt from the scenario database after a load.
+static var DYN := {}
+
+static func df_of(id: String) -> Dictionary:
+	if ACTS.has(id):
+		return ACTS[id]
+	if DYN.has(id):
+		return DYN[id]
+	if id.begins_with("wm:"):
+		var df: Dictionary = WMCores.act_def(id.substr(3))
+		if not df.is_empty():
+			DYN[id] = df
+		return df
+	return {}
 
 var world
 var d := {}                   # {last: {id: day}, stats: {id: {done, failed}}, done_total}
@@ -144,7 +159,7 @@ func active_quest(id: String) -> Dictionary:
 
 ## {ok, reason} — can the hero take activity `id` now?
 func can_start(id: String) -> Dictionary:
-	var df: Dictionary = ACTS.get(id, {})
+	var df: Dictionary = df_of(id)
 	if df.is_empty():
 		return {"ok": false, "reason": "Нет такого занятия."}
 	if int(df.era) != Profile.current_era:
@@ -247,6 +262,8 @@ func _place_for(df: Dictionary, from: Vector3) -> Vector3:
 		var r := _poi_near(from, str(df.place), 420.0)
 		if r != Vector3.INF:
 			return r
+	if df.get("near", false):
+		return _spot(from, 25.0, 45.0)
 	return _spot(from, 70.0, 140.0)
 
 func start(id: String, from = null) -> Dictionary:
@@ -258,6 +275,20 @@ func start(id: String, from = null) -> Dictionary:
 		world.ui.close_top()
 	var df: Dictionary = ACTS[id]
 	var at: Vector3 = from if from != null else pl().global_position
+	var rep0 := {str(df.fac): 20}
+	if str(df.get("rival", "")) != "":
+		rep0[str(df.rival)] = -10
+	return _launch(id, df, at, "Глашатай", rep0, {})
+
+## A World Mind scenario on an era core: real foes, objects and rewards; the
+## quest carries the scenario id so the World Mind learns how it ended.
+func start_wm(id: String, df: Dictionary, from: Vector3, giver: String, rep: Dictionary, extra_q: Dictionary) -> Dictionary:
+	if world.dimension != "" or world.quests.active().size() >= 8 or not active_quest(id).is_empty():
+		return {}
+	DYN[id] = df
+	return _launch(id, df, from, giver, rep, extra_q)
+
+func _launch(id: String, df: Dictionary, at: Vector3, giver: String, rep: Dictionary, extra_q: Dictionary) -> Dictionary:
 	var spot := _place_for(df, at)
 	var L := _lvl()
 	var era := Profile.current_era
@@ -286,11 +317,10 @@ func start(id: String, from = null) -> Dictionary:
 			objs.append(qs._obj("activate", "%s: запустить и держаться рядом" % df.device, int(df.dev_n) * int(df.secs), {"pos": sp, "radius": DEVICE_R}))
 		"expedition":
 			objs = [qs._obj("portal", "Войти в портал экспедиции", 1, {"pos": sp}), qs._obj("act_rift", "Пройти разлом до конца и вернуться", 1)]
-	var rep := {str(df.fac): 20}
-	if str(df.get("rival", "")) != "":
-		rep[str(df.rival)] = -10
 	var reward := {"gold": int(df.gold) * (era + 1) + 8 * L, "xp": 160 + L * 20, "item": str(df.get("item", "")), "rep": rep}
-	var extra := {"act": id, "spot": sp, "abandonable": true, "giver": "Глашатай"}
+	var extra := {"act": id, "spot": sp, "abandonable": true, "giver": giver}
+	for k in extra_q:
+		extra[k] = extra_q[k]
 	if df.core == "hunt":
 		extra["time_left"] = 900.0
 	var q: Dictionary = qs._q("era_act", df.name, str(df.desc), objs, reward, extra)
@@ -393,7 +423,7 @@ func _ring(c: Vector3, r: float, col: Color) -> Node3D:
 func _build_live(q: Dictionary) -> void:
 	if q.is_empty() or q.get("state", "") != "active" or not q.has("act") or live.has(q.id) or Game.mode != "world" or world.dimension != "":
 		return
-	var df: Dictionary = ACTS.get(str(q.act), {})
+	var df: Dictionary = df_of(str(q.act))
 	if df.is_empty():
 		return
 	var L := {"actors": [], "objs": [], "t": 0.0, "wave_t": 6.0, "waves": 0, "out_t": 0.0, "acc": 0.0}
@@ -497,7 +527,7 @@ func _clue(qid: String) -> void:
 	var q: Dictionary = world.quests.by_id(qid)
 	if q.is_empty() or world.quests.current_obj(q).get("kind", "") != "clue":
 		return
-	var df: Dictionary = ACTS[str(q.act)]
+	var df: Dictionary = df_of(str(q.act))
 	var o: Dictionary = world.quests.current_obj(q)
 	var lines := {"beast": ["Глубокие следы когтей — зверь тяжёлый.", "Клочья шерсти на ветвях: он шёл к оврагу.", "Обглоданные кости — логово рядом."],
 		"gang": ["Ящики с порохом без клейма таможни.", "Записка: «встреча у старой мельницы»."],
@@ -588,7 +618,7 @@ func _spawn_parts(q: Dictionary, df: Dictionary, o: Dictionary, L: Dictionary, k
 	for i in int(o.need) - int(o.cur):
 		var p := _around(c, 3.0, float(area[2]) * 0.85)
 		L.objs.append(_obj_at(p, "item", label, func(_a = null): _pick(qid, kind)))
-		if i % 2 == 0:
+		if i % 2 == 0 and not df.get("no_foes", false):
 			var g := _foe(df, _around(p, 2.5, 4.5))
 			if g:
 				L.actors.append(g)
@@ -597,7 +627,7 @@ func _pick(qid: String, kind: String) -> void:
 	var q: Dictionary = world.quests.by_id(qid)
 	if q.is_empty() or world.quests.current_obj(q).get("kind", "") != kind:
 		return
-	var df: Dictionary = ACTS[str(q.act)]
+	var df: Dictionary = df_of(str(q.act))
 	if str(df.get("part_item", "")) != "":
 		var it: Dictionary = ItemDB.create(str(df.part_item), 0, 1)
 		it.qty = 2
@@ -658,7 +688,7 @@ func _spawn_commander(q: Dictionary, df: Dictionary, L: Dictionary) -> void:
 # ------------------------------------------------------------------ activate
 func _device_pos(q: Dictionary, idx: int) -> Vector3:
 	var c := _v3(q.spot)
-	if int(ACTS[str(q.act)].dev_n) <= 1:
+	if int(df_of(str(q.act)).dev_n) <= 1:
 		return c
 	var a := TAU * float(idx) / 3.0 + 0.4
 	var p := c + Vector3(cos(a), 0, sin(a)) * ZONE_GAP
@@ -666,7 +696,7 @@ func _device_pos(q: Dictionary, idx: int) -> Vector3:
 	return p
 
 func _dev_index(q: Dictionary) -> int:
-	var df: Dictionary = ACTS[str(q.act)]
+	var df: Dictionary = df_of(str(q.act))
 	var o: Dictionary = world.quests.current_obj(q)
 	return clampi(int(o.get("cur", 0)) / int(df.secs), 0, int(df.dev_n) - 1)
 
@@ -699,7 +729,7 @@ func _start_device(qid: String) -> void:
 		return
 	L.charging = true
 	L.wave_t = 3.0
-	var df: Dictionary = ACTS[str(q.act)]
+	var df: Dictionary = df_of(str(q.act))
 	VFX.ring(L.device.global_position if is_instance_valid(L.device) else pl().global_position, DEVICE_R, Color(0.6, 0.9, 1.0), 0.8)
 	Audio.play_sfx("portal_open", pl().global_position)
 	Events.notify.emit("%s запущен — держитесь в зоне!" % df.device, Color(0.6, 0.9, 1.0))
@@ -709,7 +739,7 @@ func _enter_expedition(qid: String) -> void:
 	var q: Dictionary = world.quests.by_id(qid)
 	if q.is_empty() or world.dimension != "":
 		return
-	var df: Dictionary = ACTS[str(q.act)]
+	var df: Dictionary = df_of(str(q.act))
 	world.quests.advance(q, "portal")
 	var ret: Vector3 = pl().global_position + Vector3(4, 0, 0)
 	world.enter_dimension(str(df.theme), {"expedition": true, "return_pos": ret, "act_q": qid, "portal_name": df.name})
@@ -739,7 +769,7 @@ func _process(delta: float) -> void:
 			_tick(q, live[q.id], dt)
 
 func _tick(q: Dictionary, L: Dictionary, dt: float) -> void:
-	var df: Dictionary = ACTS.get(str(q.act), {})
+	var df: Dictionary = df_of(str(q.act))
 	var o: Dictionary = world.quests.current_obj(q)
 	var kind: String = o.get("kind", "")
 	match str(df.core):
@@ -988,7 +1018,7 @@ func _on_killed(victim, killer) -> void:
 	var q: Dictionary = world.quests.by_id(qid)
 	if q.is_empty() or q.get("state", "") != "active":
 		return
-	var df: Dictionary = ACTS.get(str(q.act), {})
+	var df: Dictionary = df_of(str(q.act))
 	var L: Dictionary = live.get(qid, {"actors": [], "objs": []})
 	match role:
 		"target":
@@ -1018,7 +1048,7 @@ func _on_killed(victim, killer) -> void:
 				get_tree().create_timer(3.0, false).timeout.connect(func():
 					var q2: Dictionary = world.quests.by_id(vq)
 					if not q2.is_empty() and live.has(vq):
-						var e := _spawn_marked(q2, ACTS[str(q2.act)], p, live[vq])
+						var e := _spawn_marked(q2, df_of(str(q2.act)), p, live[vq])
 						if e:
 							e.add_aggro(pl(), 60.0)
 							VFX.burst(e.chest(), Color(1.0, 0.5, 0.2), 14, 0.4))
@@ -1048,11 +1078,11 @@ func _on_quest_completed(q: Dictionary) -> void:
 	_clear_live(str(q.id))
 	if FactionOps.inst != null and FactionOps.inst.world == world:
 		var m: String = world.factions.member_of()
-		var df: Dictionary = ACTS.get(id, {})
+		var df: Dictionary = df_of(id)
 		if m != "" and m == str(df.get("fac", "")):
 			FactionOps.inst.fac(m).quests = int(FactionOps.inst.fac(m).get("quests", 0)) + 1
 			FactionOps.inst.on_rep_gained(m)
-	Chronicle.record("activity_done", [pl()], {"extra": {"activity": ACTS.get(id, {}).get("name", id)}})
+	Chronicle.record("activity_done", [pl()], {"extra": {"activity": df_of(id).get("name", id)}})
 	if int(d.done_total) >= 10:
 		Profile.unlock("era_activities_10")
 
@@ -1071,7 +1101,7 @@ func _on_chronicle(ev: Dictionary) -> void:
 func _on_player_died() -> void:
 	# a duel is lost when the hero falls; other activities wait for the respawn
 	for q in world.quests.active().duplicate():
-		if q.has("act") and str(ACTS.get(str(q.act), {}).get("core", "")) == "duel":
+		if q.has("act") and str(df_of(str(q.act)).get("core", "")) == "duel":
 			world.quests._fail(q, "Вы пали на ристалище.")
 
 ## Abandoned / failed weapon trials take the prototype back.

@@ -71,6 +71,20 @@ func build() -> void:
 	vb.add_child(_choice("Сложность боссов", ["Обычный", "Сложный", "Легендарный", "Кошмар"], maxi(0, bd_ids.find(Settings.boss_difficulty)), func(i):
 		Settings.boss_difficulty = bd_ids[clampi(i, 0, 3)]))
 	vb.add_child(UITheme.wrap_label("Меняет поведение боссов: скорость реакции, частоту парирования, адаптацию к вашей тактике, длину комбинаций и окна восстановления. Здоровье и урон меняются умеренно. Хардкор (травмы) настраивается отдельно и совместим с любым уровнем. Новый уровень действует на боссов, появившихся после изменения.", 15))
+	vb.add_child(_header("Разум мира"))
+	var ev_ids := ["calm", "balanced", "active"]
+	vb.add_child(_choice("Динамические события", ["Спокойные", "Сбалансированные", "Активные"], maxi(0, ev_ids.find(Settings.wm_events)), func(i):
+		Settings.wm_events = ev_ids[clampi(i, 0, 2)]))
+	var hu_ids := ["on", "limited", "off"]
+	vb.add_child(_choice("Личная охота", ["Включена", "Ограниченная", "Отключена"], maxi(0, hu_ids.find(Settings.wm_hunt)), func(i):
+		Settings.wm_hunt = hu_ids[clampi(i, 0, 2)]))
+	var tr_ids := ["normal", "hard", "legendary"]
+	vb.add_child(_choice("Адаптивные испытания", ["Обычные", "Сложные", "Легендарные"], maxi(0, tr_ids.find(Settings.wm_trials)), func(i):
+		Settings.wm_trials = tr_ids[clampi(i, 0, 2)]))
+	var no_ids := ["all", "major", "min"]
+	vb.add_child(_choice("Уведомления", ["Все", "Значимые", "Минимальные"], maxi(0, no_ids.find(Settings.wm_notify)), func(i):
+		Settings.wm_notify = no_ids[clampi(i, 0, 2)]))
+	vb.add_child(UITheme.wrap_label("Как часто мир сам предлагает события (≈ раз в 5 / 3 / 1,5 мин спокойной игры), могут ли за вами охотиться (ограниченная — одна охота и перерыв два дня), когда открываются божественные испытания и сколько сообщений показывать. События не начинаются во время боя, меню, кат-сцен и лечения.", 15))
 	vb.add_child(_header("Управление"))
 	var ed_row := HBoxContainer.new()
 	ed_row.add_theme_constant_override("separation", 10)

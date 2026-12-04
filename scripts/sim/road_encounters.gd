@@ -618,6 +618,47 @@ func _start_ambush(e: Dictionary) -> void:
 
 func _tick_ambush(e: Dictionary) -> void:
 	var pl = player()
+	# WORLD MIND §10: the leader sizes up the target BEFORE springing — by what
+	# the region knows of the hero, the gang's numbers and its character
+	if not e.data.get("assessed", false) and pl.global_position.distance_to(e.pos) < 30.0 and WorldMind.inst != null and WorldMind.inst.world == world:
+		e.data.assessed = true
+		var gang: Array = []
+		for a in e.actors:
+			if is_instance_valid(a) and not a.is_dead:
+				gang.append(a)
+		if not gang.is_empty():
+			var stance: String = WorldMind.inst.cores.decide_group(gang)
+			e.data.stance = stance
+			if stance in ["avoid", "watch"]:
+				# called off: they slip away unseen; the hero finds only traces
+				e.data.sprung = true
+				e.data.aborted = true
+				for a in gang:
+					a.statuses.erase("stealth")
+					if a.rig:
+						a.rig.crouch = false
+					a.brain.think_t = 0.0
+					a.set_meta("wm_leave", true)
+				Events.notify.emit("Кусты у дороги шевельнулись — кто-то поджидал здесь и передумал.", Color(0.9, 0.9, 0.7))
+				return
+			if stance == "parley":
+				e.data.sprung = true
+				e.data.aborted = true
+				for a in gang:
+					a.statuses.erase("stealth")
+					if a.rig:
+						a.rig.crouch = false
+					a.brain.think_t = 0.0
+				return
+	if e.data.get("aborted", false):
+		var near := 0
+		for a in e.actors:
+			if is_instance_valid(a) and not a.is_dead and a.global_position.distance_to(pl.global_position) < 70.0:
+				near += 1
+		if near == 0:
+			chron("Засада на дороге не состоялась: разбойники не решились напасть на %s." % Profile.char.name, [pl], e.pos)
+			finish(e, "aborted")
+		return
 	if not e.data.sprung and pl.global_position.distance_to(e.pos) < 13.0:
 		e.data.sprung = true
 		for a in e.actors:
@@ -627,6 +668,8 @@ func _tick_ambush(e: Dictionary) -> void:
 					a.rig.crouch = false
 				a.brain.think_t = 0.0
 				a.add_aggro(pl, 60.0)
+				if a.has_meta("wm_group"):
+					a.set_meta("wm_commit_until", Time.get_ticks_msec() + 12000)
 		Events.banner.emit("Засада!", "Разбойники выскакивают из укрытий.", Color(1.0, 0.45, 0.3))
 		Audio.play_sfx("swing_heavy", e.pos)
 	if e.data.sprung and alive(e.actors) == 0:

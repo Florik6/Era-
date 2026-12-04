@@ -96,7 +96,11 @@ static func deal(att, tgt, info: Dictionary) -> float:
 		return 0.0
 	var amt: float = info.amount
 	var crit := false
-	if att != null and is_instance_valid(att):
+	# a repeat of damage ALREADY dealt (the mythic «Эхо времени», «Фантом»):
+	# its amount already includes the attacker's bonuses and the target's
+	# armour — scaling it again made the echo 1.1–1.4× the hit instead of ½
+	var pre: bool = info.get("prescaled", false)
+	if att != null and is_instance_valid(att) and not pre:
 		if att.data:
 			amt *= 1.0 + att.stat("dmg_pct")
 			var cat: String = info.get("cat", "")
@@ -141,53 +145,54 @@ static func deal(att, tgt, info: Dictionary) -> float:
 		if att._has_ability("execute") and tgt.hp < tgt.max_hp * 0.25:
 			amt *= 3.0
 	var dtype: String = info.get("dtype", "slash")
-	if Game.world and Game.world.get("director") and Game.world.director != null:
-		var mods: Dictionary = Game.world.director.mods
-		if att != null and is_instance_valid(att) and att.team in ["monster", "bandit", "boss"]:
-			amt *= mods.get("enemy_dmg", 1.0)
-		if info.get("school", "") != "":
-			amt *= mods.get("spell", 1.0)
-	amt = boss_blow_cap(att, tgt, info, amt)
-	if tgt.statuses.has("curse"):
-		amt *= 1.25
-	if tgt.statuses.has("vulnerable"):
-		amt *= 1.4      # opened up by a perfect parry
-	amt *= maxf(0.1, 1.0 + tgt.stat("taken_pct"))
-	for sk in tgt.statuses:
-		var sd: Dictionary = tgt.statuses[sk]
-		if sd.has("vuln"):
-			amt *= 1.0 + float(sd.vuln.get(dtype_of(info), 0.0))
-		if sd.has("vuln_school") and info.get("school", "") != "":
-			amt *= 1.0 + float(sd.vuln_school.get(info.school, 0.0))
-	if dtype_of(info) == "light" and is_undead(tgt):
-		amt *= 1.5
-	if tgt.statuses.has("res_down") and info.get("dtype", "") in ["fire", "ice", "lightning", "dark", "time", "energy"]:
-		amt *= 1.3      # «Полярный залп» weakened its magic defence
-	if dtype == "lightning" and tgt.statuses.has("wet"):
-		amt *= 1.6
-	if dtype in PHYSICAL or dtype in HALF_PHYSICAL:
-		var armor: float = tgt.stat("armor")
-		armor *= maxf(0.0, 1.0 + tgt.stat("armor_pct"))
-		if tgt.statuses.has("armor_break"):
-			armor *= 0.7
-		if att != null and is_instance_valid(att) and att.data != null:
-			if not info.get("melee", false):
-				armor *= 1.0 - att.hook("armor_pen")
-			elif att.weapon_cat() == "heavy":
-				armor *= 1.0 - att.hook("anti_armor")
-		if dtype in HALF_PHYSICAL:
-			armor *= 0.5
-		armor *= 1.0 - clampf(float(info.get("armor_pen", 0.0)), 0.0, 0.9)    # armour-piercing ammo
-		amt *= 60.0 / (60.0 + maxf(0.0, armor))
-	var res: float = tgt.resist.get(dtype, 0.0)
-	if tgt.data:
-		res += tgt.stat("res_" + dtype)
-	else:
-		res += float(tgt._buff_mods.get("res_" + dtype, 0.0))
-	if dtype == "energy" and att != null and is_instance_valid(att) and att.hook("phase_tune") > 0.0 and res > 0.0:
-		res *= 1.0 - att.hook("phase_tune")
-		info.shield_pen = att.hook("phase_tune")
-	amt *= 1.0 - clampf(res, -1.0, 0.85)
+	if not pre:
+		if Game.world and Game.world.get("director") and Game.world.director != null:
+			var mods: Dictionary = Game.world.director.mods
+			if att != null and is_instance_valid(att) and att.team in ["monster", "bandit", "boss"]:
+				amt *= mods.get("enemy_dmg", 1.0)
+			if info.get("school", "") != "":
+				amt *= mods.get("spell", 1.0)
+		amt = boss_blow_cap(att, tgt, info, amt)
+		if tgt.statuses.has("curse"):
+			amt *= 1.25
+		if tgt.statuses.has("vulnerable"):
+			amt *= 1.4      # opened up by a perfect parry
+		amt *= maxf(0.1, 1.0 + tgt.stat("taken_pct"))
+		for sk in tgt.statuses:
+			var sd: Dictionary = tgt.statuses[sk]
+			if sd.has("vuln"):
+				amt *= 1.0 + float(sd.vuln.get(dtype_of(info), 0.0))
+			if sd.has("vuln_school") and info.get("school", "") != "":
+				amt *= 1.0 + float(sd.vuln_school.get(info.school, 0.0))
+		if dtype_of(info) == "light" and is_undead(tgt):
+			amt *= 1.5
+		if tgt.statuses.has("res_down") and info.get("dtype", "") in ["fire", "ice", "lightning", "dark", "time", "energy"]:
+			amt *= 1.3      # «Полярный залп» weakened its magic defence
+		if dtype == "lightning" and tgt.statuses.has("wet"):
+			amt *= 1.6
+		if dtype in PHYSICAL or dtype in HALF_PHYSICAL:
+			var armor: float = tgt.stat("armor")
+			armor *= maxf(0.0, 1.0 + tgt.stat("armor_pct"))
+			if tgt.statuses.has("armor_break"):
+				armor *= 0.7
+			if att != null and is_instance_valid(att) and att.data != null:
+				if not info.get("melee", false):
+					armor *= 1.0 - att.hook("armor_pen")
+				elif att.weapon_cat() == "heavy":
+					armor *= 1.0 - att.hook("anti_armor")
+			if dtype in HALF_PHYSICAL:
+				armor *= 0.5
+			armor *= 1.0 - clampf(float(info.get("armor_pen", 0.0)), 0.0, 0.9)    # armour-piercing ammo
+			amt *= 60.0 / (60.0 + maxf(0.0, armor))
+		var res: float = tgt.resist.get(dtype, 0.0)
+		if tgt.data:
+			res += tgt.stat("res_" + dtype)
+		else:
+			res += float(tgt._buff_mods.get("res_" + dtype, 0.0))
+		if dtype == "energy" and att != null and is_instance_valid(att) and att.hook("phase_tune") > 0.0 and res > 0.0:
+			res *= 1.0 - att.hook("phase_tune")
+			info.shield_pen = att.hook("phase_tune")
+		amt *= 1.0 - clampf(res, -1.0, 0.85)
 	if info.get("crit_force", false) and not crit:
 		crit = true
 		amt *= 1.6
@@ -305,6 +310,7 @@ static func _on_hit(att: Actor, tgt: Actor, dealt: float, info: Dictionary) -> v
 				var pi := info.duplicate()
 				pi.amount = dealt * 0.6
 				pi.proc = true
+				pi.prescaled = true
 				pi.dtype = "dark"
 				MagicFX.hit(tgt.chest(), att.facing, "dark", true)
 				deal(att, tgt, pi)
@@ -324,6 +330,7 @@ static func echo_strike(att: Actor, e: Dictionary) -> void:
 	info.amount = e.amount
 	info.echo = true
 	info.proc = true
+	info.prescaled = true
 	MagicFX.hit(tgt.chest(), Vector3.UP, "time", true)
 	VFX.text(tgt.chest() + Vector3(0, 0.8, 0), "Эхо", Color(0.4, 1.0, 0.9), 0.8)
 	deal(att, tgt, info)

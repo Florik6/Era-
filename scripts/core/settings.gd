@@ -45,6 +45,11 @@ var no_flicker := false         # no rapid flashing (lightning, strobes): soft s
 var weather_density := 1.0      # 0..1 rain/snow particle density
 var echoes := true              # Historical Echoes on/off
 var boss_difficulty := "normal"   # НАСТРОЙКИ → БОЙ → СЛОЖНОСТЬ БОССОВ: normal | hard | legendary | nightmare (BossBalance.DIFF)
+# НАСТРОЙКИ → РАЗУМ МИРА (WorldMind)
+var wm_events := "balanced"     # Динамические события: calm | balanced | active
+var wm_hunt := "on"             # Личная охота: on | limited | off
+var wm_trials := "normal"       # Адаптивные испытания: normal | hard | legendary
+var wm_notify := "all"          # Уведомления: all | major | min
 const VIS_KEYS := ["magic_quality", "particles_q", "shadows_q", "lighting_q", "camera_mode", "camera_shake",
 	"flash_strength", "no_flicker", "weather_density", "echoes"]
 
@@ -84,6 +89,18 @@ func load_settings() -> void:
 	boss_difficulty = str(cf.get_value("combat", "boss_difficulty", boss_difficulty))
 	if not boss_difficulty in ["normal", "hard", "legendary", "nightmare"]:
 		boss_difficulty = "normal"
+	wm_events = str(cf.get_value("world_mind", "events", wm_events))
+	wm_hunt = str(cf.get_value("world_mind", "hunt", wm_hunt))
+	wm_trials = str(cf.get_value("world_mind", "trials", wm_trials))
+	wm_notify = str(cf.get_value("world_mind", "notify", wm_notify))
+	if not wm_events in ["calm", "balanced", "active"]:
+		wm_events = "balanced"
+	if not wm_hunt in ["on", "limited", "off"]:
+		wm_hunt = "on"
+	if not wm_trials in ["normal", "hard", "legendary"]:
+		wm_trials = "normal"
+	if not wm_notify in ["all", "major", "min"]:
+		wm_notify = "all"
 	ui_opacity = cf.get_value("ctrl", "ui_opacity", ui_opacity)
 	joy_sensitivity = cf.get_value("ctrl", "joy_sensitivity", joy_sensitivity)
 	joy_deadzone = cf.get_value("ctrl", "joy_deadzone", joy_deadzone)
@@ -116,6 +133,10 @@ func save_settings() -> void:
 	cf.set_value("ctrl", "auto_pickup", auto_pickup)
 	cf.set_value("ctrl", "vibration", vibration)
 	cf.set_value("combat", "boss_difficulty", boss_difficulty)
+	cf.set_value("world_mind", "events", wm_events)
+	cf.set_value("world_mind", "hunt", wm_hunt)
+	cf.set_value("world_mind", "trials", wm_trials)
+	cf.set_value("world_mind", "notify", wm_notify)
 	cf.set_value("ctrl", "ui_opacity", ui_opacity)
 	cf.set_value("ctrl", "joy_sensitivity", joy_sensitivity)
 	cf.set_value("ctrl", "joy_deadzone", joy_deadzone)

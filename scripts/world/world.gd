@@ -117,7 +117,7 @@ func _ready() -> void:
 			["faction_ops", "res://scripts/sim/faction_ops.gd"], ["territory", "res://scripts/sim/territory.gd"],
 			["challenges", "res://scripts/sim/challenges.gd"], ["relic_hunters", "res://scripts/sim/relic_hunters.gd"],
 			["chains", "res://scripts/sim/quest_chains.gd"], ["era_acts", "res://scripts/sim/era_activities.gd"],
-			["ventures", "res://scripts/sim/bot_ventures.gd"]]:
+			["ventures", "res://scripts/sim/bot_ventures.gd"], ["world_mind", "res://scripts/sim/world_mind.gd"]]:
 		if not spec[0] in DISABLED_SUBSYSTEMS:
 			_attach_optional(spec[0], spec[1])
 	cam = GameCamera.new()

@@ -229,6 +229,15 @@ func _think() -> void:
 	var best_goal := "idle"
 	var best_s := 0.15
 	var best_t = null
+	# WORLD MIND: a group that decided to fight holds together for a while;
+	# one that chose to talk, watch or stay away does not start the fight
+	var committed: bool = n.has_meta("wm_commit_until") and Time.get_ticks_msec() < int(n.get_meta("wm_commit_until"))
+	var wm_stance: String = str(n.get_meta("wm_stance", ""))
+	if wm_stance == "flee" and Game.player != null and is_instance_valid(Game.player) and not Game.player.is_dead:
+		if n.global_position.distance_to(Game.player.global_position) < 40.0:
+			threat = Game.player
+			_set_goal("flee", null)
+			return
 	# --- fight
 	for e in enemies:
 		var s := _fight_score(e, my_pow, true)
@@ -253,6 +262,8 @@ func _think() -> void:
 		var thr = n.last_attacker if (n.last_attacker != null and is_instance_valid(n.last_attacker) and not n.last_attacker.is_dead) else enemies[0]
 		var ratio := my_pow / power_of(thr)
 		var flee_line = 0.18 + 0.32 * p.caution
+		if committed:
+			flee_line = 0.12          # committed: only a desperate state breaks the line
 		if hp_f < flee_line and ratio < 1.6:
 			var fs = 1.3 + (1.0 - hp_f) + p.caution * 0.5
 			if hp_f < 0.15 and p.caution >= 0.4 and n.role in ["bot", "enemy"] and thr is Actor and thr.kind == "humanoid" and n.spared_by == "" and not n.def_id in ["skeleton", "automaton", "combat_robot", "android", "skeleton_minion"]:
@@ -263,7 +274,7 @@ func _think() -> void:
 				best_goal = "flee"
 				threat = thr
 	# --- cautious characters avoid much stronger enemies nearby
-	if enemies.size() > 0 and n.role == "bot" and best_goal != "flee":
+	if enemies.size() > 0 and n.role == "bot" and best_goal != "flee" and not committed:
 		for e in enemies:
 			var avoid_r := 22.0 if (goal == "flee" and threat == e) else 12.0
 			if e.global_position.distance_to(n.global_position) < avoid_r:
@@ -325,6 +336,15 @@ func _fight_score(e, my_pow: float, hostile: bool) -> float:
 			s -= 0.4
 	if e == n.last_attacker:
 		s += 0.6
+	# a fresh grudge (aggro) keeps the fighter on the one it is angry with
+	if n.aggro.has(e.actor_id) and int(n.aggro[e.actor_id]) > Time.get_ticks_msec():
+		s += 0.4
+	if e.is_player:
+		var st: String = str(n.get_meta("wm_stance", ""))
+		if st in ["parley", "avoid", "watch", "leave", "flee"] and n.last_attacker != e:
+			s -= 3.0
+		elif n.has_meta("wm_commit_until") and Time.get_ticks_msec() < int(n.get_meta("wm_commit_until")):
+			s += 0.8
 	var r := r_of(e.actor_id)
 	s += r.grudge * p.venge * 0.8
 	s -= r.gratitude * 1.5
