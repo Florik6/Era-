@@ -395,11 +395,18 @@ class H:
 			await wait(0.25)
 		ck("…a hunter waits outside the walls: no fight in the streets", int(h.stage) == 7 and hunter_bodies(hid) == 0 and bool(h.get("waits", false)), "stage %d bodies %d" % [int(h.stage), hunter_bodies(hid)])
 		ck("…and still nobody fought in town", civil_hits == 0, "%s; guards repelled hostile creatures %d×" % [str(civil_detail), guard_defense])
+		# one hunter encounter at a time: any other hunt the world opened meanwhile is set aside here
+		for h0 in wm.hunt.active_list():
+			if str(h0.id) != hid:
+				h0.status = "done"
 		var W := wild_point(300.0)
 		put(W)
 		await wait(1.0)
-		h.pos = [W.x + 200.0, W.z]
-		h.stage = 7               # (the hero «moved» 300 m in a blink: the hunter is put back on his trail)
+		if not wm.hunt.live.has(hid):
+			# (the hero «moved» 300 m in a blink: the hunter is put back on his trail) — unless he
+			# already stepped out during that second
+			h.pos = [W.x + 200.0, W.z]
+			h.stage = 7
 		var t := 0.0
 		var blocks := {}
 		while int(h.stage) == 7 and t < 8.0:
@@ -410,7 +417,12 @@ class H:
 			wm.hunt._try_intercept(h)
 			await wait(0.25)
 			t += 0.25
-		ck("…outside the town he does come", int(h.stage) == 8 and hunter_bodies(hid) >= 1, "stage %d, waited because: %s, events %s" % [int(h.stage), str(blocks), str(wm.events.map(func(e): return "%s/%s" % [e.sid, e.state]))])
+		var live_info: Array = []
+		for k in wm.hunt.live.keys():
+			var h1: Dictionary = wm.hunt.hunts().get(k, {})
+			if not h1.is_empty():
+				live_info.append("%s %s/%s st%d" % [str(h1.kind), str(h1.reason), str(h1.sid), int(h1.stage)])
+		ck("…outside the town he does come", int(h.stage) == 8 and hunter_bodies(hid) >= 1, "stage %d, waited because: %s, events %s, live %s" % [int(h.stage), str(blocks), str(wm.events.map(func(e): return "%s/%s" % [e.sid, e.state])), str(live_info)])
 		for a in Game.actors_near(pl.global_position, 500.0):
 			if is_instance_valid(a) and str(a.get_meta("wm_hunter", "")) == hid:
 				a.queue_free()
