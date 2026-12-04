@@ -11,7 +11,10 @@ extends Node
 ##    them (defenders defend, hunters hunt, seekers search, mages run the
 ##    devices) and gain renown and levels; the Chronicle tells about it;
 ##  * faction relations — activities done for an organisation build the
-##    character's standing with it; a free character with enough standing joins.
+##    character's standing with it; a free character with enough standing joins;
+##  * escorting allies — a caravan on the road picks up a fitting bot nearby
+##    as a guard: it keeps beside the merchant, fights whoever attacks him,
+##    falls back when badly hurt and is paid in experience and renown on arrival.
 ## (Bots also duel at tourneys, answer calls for defence and race the hero for
 ## hunt targets — EraActivities; dig relic caches — RelicHunters; fight over
 ## control points — Territory.)
@@ -23,6 +26,9 @@ const ACT_FIT := {"defender": ["defend", "duel"], "ambitious": ["duel", "hunt", 
 	"treasure": ["search", "expedition"], "explorer": ["search", "expedition", "activate"], "gatherer": ["search", "activate"],
 	"aggressive": ["clear", "duel"], "vengeful": ["clear", "hunt"]}
 const JOIN_STANDING := 30.0
+const ESCORT := ["defender", "ambitious", "hunter", "aggressive", "vengeful"]
+const ESCORT_SEEK_R := 70.0
+const ESCORT_RETREAT := 0.3        # HP share at which an escort falls back
 
 static var inst: BotVentures = null
 
@@ -43,6 +49,11 @@ func setup(w) -> void:
 		d["in_rift"] = {}
 	if not d.has("stats"):
 		d["stats"] = {"entered": 0, "returned": 0, "lost": 0, "acts": 0, "joined": 0}
+	for k in ["escorts", "escorts_done", "escorts_fled"]:
+		if not d.stats.has(k):
+			d.stats[k] = 0
+	if not Events.world_event_ended.is_connected(_on_event_ended):
+		Events.world_event_ended.connect(_on_event_ended)
 
 func save_state() -> void:
 	if Game.mode == "world":
@@ -66,7 +77,7 @@ func wants_rift(n) -> bool:
 	var r: Dictionary = n.record
 	if in_rift(r) or n.has_meta("act_q") or n.get("hunting_player") or n.hp < n.max_hp * 0.7:
 		return false
-	if n.get("brain") == null or n.brain.goal in ["fight", "flee"] or float(n.combat_t) < 5.0:
+	if n.get("brain") == null or n.brain.goal in ["fight", "flee"] or float(n.combat_t) < 5.0 or n.has_meta("escorting"):
 		return false
 	if not (str(r.get("archetype", "")) in BOLD or r.get("relic_hunter", false)):
 		return false
@@ -82,6 +93,7 @@ func _process(delta: float) -> void:
 		_t = 0.0
 		if world.dimension == "":
 			_tick_active()
+			_tick_escorts()
 		_tick_returns()
 	if _bg >= 6.0:
 		_background(_bg)
@@ -95,7 +107,7 @@ func _tick_active() -> void:
 		var n = world.sim.active[id]
 		if not is_instance_valid(n) or n.is_dead:
 			continue
-		var target = n.get_meta("venture_rift", null)
+		var target = n.get_meta("venture_rift") if n.has_meta("venture_rift") else null
 		if target != null and is_instance_valid(target):
 			if not wants_rift(n) and n.brain.goal in ["fight", "flee"]:
 				n.remove_meta("venture_rift")      # a fight comes first
@@ -167,6 +179,109 @@ func resolve_rift(r: Dictionary, title: String, at: Vector3) -> bool:
 	world.legends.on_death(r, "разлом «%s»" % title, "", at)
 	Chronicle.record("rift_lost", [{"id": r.id, "name": r.name}], {"pos": [at.x, at.z], "extra": {"rift": title}})
 	return false
+
+# ================================================================== escorting allies
+## Would this bot guard a caravan now? Character, health and current state decide.
+func wants_escort(n) -> bool:
+	if n == null or not is_instance_valid(n) or n.is_dead or n.get("brain") == null or not n.brain.has_method("walk_to"):
+		return false
+	var r: Dictionary = n.record if n.get("record") is Dictionary else {}
+	if r.is_empty() or in_rift(r) or n.get("role") != "bot":
+		return false
+	if n.has_meta("act_q") or n.has_meta("act_rival") or n.has_meta("venture_rift") or n.has_meta("escorting") or n.has_meta("wounded"):
+		return false
+	if Game.is_enemy(n, world.player) or n.hp < n.max_hp * 0.6 or n.brain.goal in ["fight", "flee"]:
+		return false
+	return str(r.get("archetype", "")) in ESCORT
+
+func _tick_escorts() -> void:
+	if world.get("director") == null or world.director == null or world.sim == null:
+		return
+	for e in world.director.events:
+		if str(e.get("type", "")) != "caravan":
+			continue
+		var leader = e.data.get("leader")
+		if leader == null or not is_instance_valid(leader) or leader.is_dead:
+			continue
+		var g = e.data.get("bot_escort")
+		if g == null or not is_instance_valid(g) or g.is_dead:
+			e.data.erase("bot_escort")
+			g = _find_escort(leader)
+			if g == null:
+				continue
+			e.data["bot_escort"] = g
+			g.set_meta("escorting", str(e.id))
+			d.stats.escorts = int(d.stats.escorts) + 1
+			if world.player.global_position.distance_to(leader.global_position) < 80.0:
+				Events.notify.emit("%s присоединяется к охране каравана." % g.display_name, Color(0.6, 0.9, 1.0))
+		_guard(e, g, leader)
+
+func _find_escort(leader):
+	var best = null
+	var bd := ESCORT_SEEK_R
+	for id in world.sim.active.keys():
+		var n = world.sim.active[id]
+		if not wants_escort(n):
+			continue
+		var dd: float = n.global_position.distance_to(leader.global_position)
+		if dd < bd:
+			bd = dd
+			best = n
+	return best
+
+## One second of guard duty: fall back when badly hurt, fight whoever is on the
+## merchant, otherwise keep at his side.
+func _guard(e: Dictionary, g, leader) -> void:
+	if g.hp < g.max_hp * ESCORT_RETREAT:
+		_release(g)
+		e.data.erase("bot_escort")
+		d.stats.escorts_fled = int(d.stats.escorts_fled) + 1
+		if world.player.global_position.distance_to(g.global_position) < 80.0:
+			Events.notify.emit("%s тяжело ранен(а) и отходит от каравана." % g.display_name, Color(1.0, 0.7, 0.4))
+		return
+	for a in Game.actors_near(leader.global_position, 14.0):
+		if is_instance_valid(a) and not a.is_dead and a != g and Game.is_enemy(leader, a):
+			g.add_aggro(a, 30.0)
+	if g.brain.goal == "fight":
+		return
+	var side: Vector3 = Vector3(2.5, 0, -1.5)
+	var dest: Vector3 = leader.global_position + side
+	if g.global_position.distance_to(dest) > 3.0:
+		g.brain.walk_to(dest, 4.0)
+
+func _release(g) -> void:
+	if g == null or not is_instance_valid(g):
+		return
+	g.remove_meta("escorting")
+	if g.get("brain") != null and g.brain.goal == "travel":
+		g.brain.goal = "idle"
+
+## The caravan is over: a guard who saw it home is paid in experience and renown.
+func _on_event_ended(e: Dictionary) -> void:
+	if world == null or str(e.get("type", "")) != "caravan":
+		return
+	var g = e.get("data", {}).get("bot_escort")
+	if g == null or not is_instance_valid(g):
+		return
+	_release(g)
+	var leader = e.data.get("leader")
+	var arrived: bool = false
+	if leader != null and is_instance_valid(leader) and not leader.is_dead:
+		var dv: Vector3 = e.data.dest - leader.global_position
+		arrived = Vector2(dv.x, dv.z).length() < 14.0
+	if not arrived or g.is_dead:
+		return
+	var r: Dictionary = g.record if g.get("record") is Dictionary else {}
+	if r.is_empty():
+		return
+	# a live bot: its own CharData is the truth, the record is synced from it
+	if g.get("data") != null:
+		g.data.add_xp(60)
+		g.level = g.data.level
+	world.sim._sync_back(g)
+	r.renown = float(r.get("renown", 0.0)) + 2.0
+	d.stats.escorts_done = int(d.stats.escorts_done) + 1
+	Chronicle.record("activity_done", [{"id": r.id, "name": r.name}], {"pos": r.pos, "extra": {"activity": "охрана каравана"}})
 
 # ================================================================== background: activities and standing
 func _background(dt: float) -> void:

@@ -90,7 +90,7 @@ static func clear(rig) -> void:
 		if n.is_in_group(GROUP):
 			n.queue_free()
 		elif n.is_in_group("rival_recolored") and n is MeshInstance3D:
-			(n as MeshInstance3D).material_override = n.get_meta("rl_old_mat", null)
+			(n as MeshInstance3D).material_override = n.get_meta("rl_old_mat") if n.has_meta("rl_old_mat") else null
 			n.remove_from_group("rival_recolored")
 
 ## Modules the player can see (journal).

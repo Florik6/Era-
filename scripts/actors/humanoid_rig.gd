@@ -413,9 +413,9 @@ func set_gear(equip: Dictionary, faction_color: Color = Color(0, 0, 0, 0), cape:
 		weapon_node = WeaponModels.build(weapon_model, main_it)
 		if weapon_cat == "bow" and weapon_model != "crossbow":
 			j.hand_l.add_child(weapon_node)
-			_bow_top = weapon_node.get_meta("string_top", null)
-			_bow_bot = weapon_node.get_meta("string_bot", null)
-			_bow_arrow = weapon_node.get_meta("arrow", null)
+			_bow_top = weapon_node.get_meta("string_top") if weapon_node.has_meta("string_top") else null
+			_bow_bot = weapon_node.get_meta("string_bot") if weapon_node.has_meta("string_bot") else null
+			_bow_arrow = weapon_node.get_meta("arrow") if weapon_node.has_meta("arrow") else null
 			_bow_half = float(weapon_node.get_meta("string_len", 0.5))
 		else:
 			j.hand_r.add_child(weapon_node)
