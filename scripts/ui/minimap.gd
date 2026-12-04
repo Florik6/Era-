@@ -149,6 +149,12 @@ func _draw() -> void:
 		if qt != null:
 			var qp := _w2m(qt, c, sz)
 			var inside := rect.has_point(qp)
+			# hidden target: only the search area is drawn
+			var qa: float = w.quest_area() if w.has_method("quest_area") else 0.0
+			if qa > 0.0 and inside:
+				var rr0: float = (_w2m(qt + Vector3(qa, 0, 0), c, sz) - qp).length()
+				draw_circle(qp, rr0, Color(1.0, 0.85, 0.25, 0.14))
+				draw_arc(qp, rr0, 0.0, TAU, 32, Color(1.0, 0.85, 0.25, 0.8), 1.5, true)
 			if not inside:
 				var dir := (qp - cen).normalized()
 				qp = cen + dir * (minf(sz.x, sz.y) * 0.5 - 10.0)

@@ -7,6 +7,7 @@ const SCREENS := {
 	"inventory": "res://scripts/ui/screens/inventory.gd",
 	"skills": "res://scripts/ui/screens/skills.gd",
 	"factions": "res://scripts/ui/screens/factions.gd",
+	"my_faction": "res://scripts/ui/screens/my_faction.gd",
 	"journal": "res://scripts/ui/screens/journal.gd",
 	"map": "res://scripts/ui/screens/map.gd",
 	"legends": "res://scripts/ui/screens/legends.gd",

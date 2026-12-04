@@ -276,7 +276,14 @@ class Suite:
 		w.factions.complete_trial(fid)
 		ok("player becomes member", w.factions.member_of() == fid)
 		w.factions.add_rep(fid, 400.0, "тест")
-		ok("reputation raises rank", w.factions.rank(fid) >= 2, w.factions.rank_name(fid))
+		var fo2 = w.sys("faction_ops")
+		if fo2 != null:
+			ok("reputation alone does not promote", w.factions.rank(fid) == 0, w.factions.rank_name(fid))
+			fo2.fac(fid).quests = 3
+			fo2.d.deeds.boss = 1
+			fo2.promote(fid)
+			fo2.promote(fid)
+		ok("reputation + faction quests + a deed raise the rank", w.factions.rank(fid) >= 2, w.factions.rank_name(fid))
 		var enemy := ""
 		for o in fl:
 			if w.factions.at_war(fid, o):

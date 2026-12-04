@@ -53,8 +53,13 @@ func _quest_card(q: Dictionary, active: bool) -> Control:
 	vb.add_theme_constant_override("separation", 4)
 	row.add_child(vb)
 	var t := "[b][color=#f5c966]%s[/color][/b]" % q.get("title", "Задание")
-	if q.get("type", "") != "":
+	if q.get("fo", "") != "":
+		t += "  [color=#888888](%s · %s)[/color]" % [FactionOps.TYPE_NAMES.get(q.fo, q.fo), DBEras.faction(q.get("faction", "")).get("name", "")]
+	elif q.get("type", "") != "":
 		t += "  [color=#888888](%s)[/color]" % _type_name(q.type)
+	if active and q.has("time_left"):
+		var tl := maxi(0, int(q.time_left))
+		t += "  [color=#ff9a6b]⏱ осталось %d:%02d[/color]" % [tl / 60, tl % 60]
 	if tracked:
 		t += "  [color=#66ffcc]● отслеживается[/color]"
 	if state == "failed":
@@ -68,7 +73,10 @@ func _quest_card(q: Dictionary, active: bool) -> Control:
 	for o in q.get("objectives", []):
 		var need: int = int(o.get("need", 1))
 		var cur: int = int(o.get("cur", 0))
-		ot += "%s %s%s\n" % [UITheme.check(o.get("done", false)), o.get("text", ""), (" (%d/%d)" % [cur, need]) if need > 1 else ""]
+		var hint := ""
+		if not o.get("done", false) and o.has("area") and not o.has("pos"):
+			hint = "  [color=#aaaaaa](цель скрыта — ищите в круге на карте)[/color]"
+		ot += "%s %s%s%s\n" % [UITheme.check(o.get("done", false)), o.get("text", ""), (" (%d/%d)" % [cur, need]) if need > 1 else "", hint]
 	if ot != "":
 		vb.add_child(UITheme.rich(ot.strip_edges()))
 	if q.get("reward_text", "") != "":

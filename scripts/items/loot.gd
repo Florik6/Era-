@@ -107,6 +107,14 @@ func boss_rewards(boss: Boss) -> void:
 	spawn_drop({}, _scatter(p), false, 150 * (era + 1))
 	for i in 3:
 		spawn_drop(ItemDB.random_consumable(era), _scatter(p))
+	# a fight carried into the boss's own realm, or a chase through its escape
+	# portal, pays more: an extra boss-tier item and gold for each
+	var bonus := (1 if boss.has_meta("arena_changed") else 0) + (1 if boss.has_meta("pursued") else 0)
+	for i in bonus:
+		spawn_drop(ItemDB.random_for_era(era, boss.level + 2, "boss"), _scatter(p))
+	if bonus > 0:
+		spawn_drop({}, _scatter(p), false, 100 * bonus * (era + 1))
+		Events.notify.emit("Награда за %s" % ("погоню и бой в чужом измерении" if bonus == 2 else ("погоню через портал" if boss.has_meta("pursued") else "бой в измерении босса")), Color(1.0, 0.85, 0.4))
 
 func named_drop(boss, era: int) -> Dictionary:
 	var owned := {}

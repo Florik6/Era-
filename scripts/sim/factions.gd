@@ -74,8 +74,14 @@ func list() -> Array:
 func rep(fid: String) -> float:
 	return float(st.get(fid, {}).get("rep", 0.0))
 
+## Rank: reputation opens the next rank, but a member is promoted only after
+## the representative confirms the requirements (FactionOps): faction quests
+## and a deed, not reputation farming alone.
 func rank(fid: String) -> int:
-	return DBEras.rank_for_rep(rep(fid))
+	var r := DBEras.rank_for_rep(rep(fid))
+	if FactionOps.inst != null and member_of() == fid:
+		r = mini(r, FactionOps.inst.promoted(fid))
+	return r
 
 func rank_name(fid: String) -> String:
 	var f: Dictionary = DBEras.faction(fid)
@@ -125,7 +131,7 @@ func leader_name(fid: String) -> String:
 func perks(fid: String) -> Array:
 	var out: Array = []
 	var r := rank(fid) if member_of() == fid else -1
-	var lines := ["Доступ к торговцу организации", "+5% к урону и броне", "Скидка 15%, союзники помогают в бою", "Право призвать отряд соратников", "Доход с территорий и управление организацией"]
+	var lines: Array = FactionOps.RANK_UNLOCKS if FactionOps.inst != null else ["Доступ к торговцу организации", "+5% к урону и броне", "Скидка 15%, союзники помогают в бою", "Право призвать отряд соратников", "Доход с территорий и управление организацией"]
 	for i in lines.size():
 		out.append(("✔ " if r >= i else "· ") + lines[i])
 	return out
@@ -174,7 +180,10 @@ func join(fid: String) -> void:
 		Events.notify.emit(c.reason, Color(1, 0.5, 0.4))
 		return
 	if not st[fid].trial_done:
-		world.quests.start_faction_trial(fid)
+		if FactionOps.inst != null:
+			FactionOps.inst.start_trial(fid, null)
+		else:
+			world.quests.start_faction_trial(fid)
 		return
 	_do_join(fid)
 
@@ -191,6 +200,8 @@ func _do_join(fid: String) -> void:
 			add_rep(other, -40.0, "вступление во враждебную организацию")
 	st._player.member = fid
 	st[fid].member = true
+	if FactionOps.inst != null:
+		FactionOps.inst.on_joined(fid)
 	add_rep(fid, 25.0, "вступление")
 	if world.player:
 		world.player.faction_id = fid
@@ -206,6 +217,8 @@ func leave() -> void:
 	st._player.member = ""
 	st[m].member = false
 	st._player.left.append(m)
+	if FactionOps.inst != null:
+		FactionOps.inst.on_left(m)
 	add_rep(m, -50.0, "уход из организации")
 	if world.player:
 		world.player.faction_id = ""
@@ -226,17 +239,24 @@ func add_rep(fid: String, v: float, reason: String = "") -> void:
 		Events.notify.emit("%s: репутация %+d%s" % [DBEras.faction(fid).name, int(v), (" (%s)" % reason) if reason != "" else ""], DBEras.faction(fid).color)
 	var after := rank(fid)
 	if member_of() == fid and after > before:
-		var rn := rank_name(fid)
-		Chronicle.record("rank_up", [world.player], {"extra": {"rank": rn, "faction": DBEras.faction(fid).name}})
-		Events.banner.emit("Новое звание: " + rn, DBEras.faction(fid).name, DBEras.faction(fid).color)
-		if after >= 2:
-			Profile.unlock("faction_rank")
-		if after >= 4:
-			Profile.unlock("faction_leader")
-			st[fid].leader = "player"
-			Chronicle.record("leader", [world.player], {"extra": {"faction": DBEras.faction(fid).name}})
-		if world.player:
-			world.player.recalc_stats()
+		rank_up_effects(fid)
+	if member_of() == fid and FactionOps.inst != null and v > 0.0:
+		FactionOps.inst.on_rep_gained(fid)
+
+## Banner, chronicle and unlocks of a new rank (reputation or promotion).
+func rank_up_effects(fid: String) -> void:
+	var after := rank(fid)
+	var rn := rank_name(fid)
+	Chronicle.record("rank_up", [world.player], {"extra": {"rank": rn, "faction": DBEras.faction(fid).name}})
+	Events.banner.emit("Новое звание: " + rn, DBEras.faction(fid).name, DBEras.faction(fid).color)
+	if after >= 2:
+		Profile.unlock("faction_rank")
+	if after >= 4:
+		Profile.unlock("faction_leader")
+		st[fid].leader = "player"
+		Chronicle.record("leader", [world.player], {"extra": {"faction": DBEras.faction(fid).name}})
+	if world.player:
+		world.player.recalc_stats()
 
 func open_vendor(fid: String) -> void:
 	if member_of() != fid and rep(fid) < 30.0:

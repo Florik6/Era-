@@ -112,7 +112,8 @@ func _ready() -> void:
 			["city_economy", "res://scripts/world/city_economy.gd"], ["events2", "res://scripts/sim/event_director2.gd"],
 			["hardcore", "res://scripts/sim/hardcore.gd"], ["housing", "res://scripts/world/housing.gd"],
 			["civic", "res://scripts/sim/civic_legends.gd"], ["magic_lore", "res://scripts/sim/magic_lore.gd"],
-			["beasts", "res://scripts/sim/beast_world.gd"], ["rivals", "res://scripts/sim/rivals.gd"]]:
+			["beasts", "res://scripts/sim/beast_world.gd"], ["rivals", "res://scripts/sim/rivals.gd"],
+			["faction_ops", "res://scripts/sim/faction_ops.gd"]]:
 		if not spec[0] in DISABLED_SUBSYSTEMS:
 			_attach_optional(spec[0], spec[1])
 	cam = GameCamera.new()
@@ -462,6 +463,9 @@ func map_markers(minimap: bool = false) -> Array:
 	var lp = sys("living_pois")
 	if lp:
 		out.append_array(lp.markers())
+	var fo = sys("faction_ops")
+	if fo and fo.has_method("markers"):
+		out.append_array(fo.markers())
 	var tr = sys("tracking")
 	if tr:
 		for t in tr.active_trails():
@@ -485,6 +489,12 @@ func quest_target():
 	if quests:
 		return quests.tracked_target()
 	return null
+
+## Radius of the search area around quest_target() when the target itself is hidden.
+func quest_area() -> float:
+	if dimension != "" or quests == null or mode_ctl != null:
+		return 0.0
+	return quests.tracked_area()
 
 # ---------------------------------------------------------------- chunks / POIs
 func _on_chunk_loaded(key: Vector2i, node: Node3D, pois: Array, settlements: Array) -> void:
@@ -552,6 +562,9 @@ func _populate_settlement(s: Dictionary) -> void:
 	# a little healing in the normal mode)
 	if pop >= 3:
 		arr.append(spawner.spawn_villager(owner_s, c + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8)), "healer"))
+	# representatives of the era's organizations (joining, faction quests, promotion)
+	if FactionOps.inst != null and FactionOps.inst.world == self:
+		arr.append_array(FactionOps.inst.spawn_reps(s))
 	settlement_npcs[s.id] = arr
 	if quests:
 		quests.on_settlement_visited(s)

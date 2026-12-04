@@ -60,8 +60,15 @@ func tracked_text() -> String:
 	for o in q.objectives:
 		if not o.done:
 			var prog := (" (%d/%d)" % [o.cur, o.need]) if o.need > 1 else ""
-			return "[color=#ffd36b]%s:[/color] %s%s" % [q.title, o.text, prog]
+			return "[color=#ffd36b]%s:[/color] %s%s%s" % [q.title, o.text, prog, time_text(q)]
 	return q.title
+
+## «  ⏱ 4:05» for quests with a time limit ("" otherwise).
+func time_text(q: Dictionary) -> String:
+	if not q.has("time_left"):
+		return ""
+	var t := maxi(0, int(q.time_left))
+	return "  [color=#ff9a6b]⏱ %d:%02d[/color]" % [t / 60, t % 60]
 
 func tracked_target():
 	var q := tracked_quest()
@@ -70,6 +77,8 @@ func tracked_target():
 			continue
 		if o.has("pos"):
 			return Vector3(o.pos[0], 0, o.pos[1])
+		if o.has("area"):          # the target is hidden: only the search area is known
+			return Vector3(o.area[0], 0, o.area[1])
 		if o.has("target_id"):
 			for a in Game.actors:
 				if is_instance_valid(a) and a.actor_id == o.target_id:
@@ -244,6 +253,42 @@ func start_thief_chase(thief, stolen: Dictionary) -> void:
 	accept(q)
 	q.tracked = true
 
+## Radius of the search area of the tracked objective (0 when the target is known).
+func tracked_area() -> float:
+	var q := tracked_quest()
+	for o in q.get("objectives", []):
+		if o.done:
+			continue
+		return float(o.area[2]) if o.has("area") and not o.has("pos") else 0.0
+	return 0.0
+
+## The quest's current (first unfinished) objective, or {}.
+func current_obj(q: Dictionary) -> Dictionary:
+	for o in q.get("objectives", []):
+		if not o.done:
+			return o
+	return {}
+
+## Advance the current objective of q if it is of the given kind.
+func advance(q: Dictionary, kind: String, amount: int = 1) -> bool:
+	if q.get("state", "") != "active":
+		return false
+	var o := current_obj(q)
+	if o.is_empty() or o.kind != kind:
+		return false
+	o.cur = mini(o.need, o.cur + amount)
+	if o.cur >= o.need:
+		o.done = true
+	Events.quest_updated.emit(q)
+	_check_complete(q)
+	return true
+
+func by_id(id: String) -> Dictionary:
+	for q in quests:
+		if q.id == id:
+			return q
+	return {}
+
 # ---------------------------------------------------------------- progress
 func _progress(pred: Callable, amount: int = 1) -> void:
 	for q in quests.duplicate():
@@ -334,6 +379,11 @@ func _process(delta: float) -> void:
 	if _tick < 0.5 or world.player == null or not is_instance_valid(world.player):
 		return
 	_tick = 0.0
+	for q in quests.duplicate():
+		if q.has("time_left") and not world.player.is_dead:
+			q.time_left = float(q.time_left) - 0.5
+			if q.time_left <= 0.0:
+				_fail(q, "Время вышло: " + q.title)
 	var pp: Vector3 = world.player.global_position
 	_progress(func(o, _q):
 		return o.kind == "reach" and Vector2(pp.x, pp.z).distance_to(Vector2(o.pos[0], o.pos[1])) < o.get("radius", 10.0))
@@ -388,3 +438,8 @@ func _fail(q: Dictionary, msg: String) -> void:
 	done.append(q)
 	Chronicle.record("quest_failed", [world.player], {"extra": {"quest": q.title}})
 	Events.banner.emit("Задание провалено", msg, Color(1.0, 0.5, 0.4))
+	Events.quest_updated.emit(q)
+	if FactionOps.inst != null:
+		FactionOps.inst.on_quest_failed(q)
+	if not quests.is_empty() and tracked_quest().is_empty():
+		quests[0].tracked = true

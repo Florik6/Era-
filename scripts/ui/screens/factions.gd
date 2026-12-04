@@ -5,6 +5,8 @@ var _list: VBoxContainer
 
 func build() -> void:
 	make_frame("Группировки — " + DBEras.era(Profile.current_era).name)
+	if world_sys("faction_ops") != null:
+		content.add_child(UITheme.button("Моя группировка", func(): manager.open("my_faction"), 50, 280))
 	_list = VBoxContainer.new()
 	content.add_child(UITheme.scroll(_list))
 	refresh()
@@ -82,7 +84,7 @@ func _card(fid: String, live: bool, mine: String) -> Control:
 				if r is Dictionary and not r.get("ok", true):
 					show_toast(r.get("msg", "Невозможно"), UITheme.BAD)
 				else:
-					show_toast("Вступительное испытание выдано!" if not (r is Dictionary) or r.get("msg", "") == "" else r.msg)
+					show_toast("Испытание начато: встреча с представителем отмечена на карте" if not (r is Dictionary) or r.get("msg", "") == "" else r.msg)
 				refresh(), 56, 180)
 			jb.disabled = not (cj is Dictionary and cj.get("ok", false))
 			btns.add_child(jb)

@@ -18,6 +18,7 @@ func build() -> void:
 		["Задания", func(): manager.open("journal")],
 		["Карта", func(): manager.open("map")],
 		["Группировки", func(): manager.open("factions")],
+		["Моя группировка", func(): manager.open("my_faction")],
 		["Легенды", func(): manager.open("legends")],
 		["Хроника", func(): manager.open("chronicle")],
 		["Легендарные техники", func(): manager.open("arts")],

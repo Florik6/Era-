@@ -89,7 +89,7 @@ const BOSSES := {
 			"strikes": {"type": "strikes", "dmg": 1.2, "count": 6, "dtype": "lightning", "cd": 8.0}, "slowzone": {"type": "slowzone", "cd": 14.0},
 			"volley": {"type": "volley", "dmg": 1.4, "count": 5, "dtype": "fire", "cd": 10.0}, "summon": {"type": "summon", "enemy": "wraith", "count": 2, "cd": 20.0},
 			"ward": {"type": "shield", "charge": 1.5, "dur": 6.5, "cd_after": 20.0, "pool": 0.12, "counter": ["ice", "light"], "cd": 4.0}},
-		"caster": true,
+		"caster": true, "portal_line": "«Ты бьёшь тень, смертный. Идём туда, где закон — я!»",
 		"phases": [{"hp": 1.0, "use": ["fan", "blink", "nova", "ward"]},
 			{"hp": 0.6, "use": ["portal", "fan", "strikes", "slowzone", "blink", "ward"], "msg": "Архимаг разрывает реальность! Вы в Искажённом измерении!"},
 			{"hp": 0.3, "use": ["volley", "strikes", "summon", "blink", "nova", "ward"], "msg": "Архимаг призывает души павших учеников!", "enrage": true}],

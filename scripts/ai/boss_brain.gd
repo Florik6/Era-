@@ -12,6 +12,7 @@ var global_cd := 2.0
 var casting := false
 var spin_t := 0.0
 var escape_checked := false
+var signature := ""        # a phase's signature move (the Archmage's portal) — the opening act of that phase, not a dice roll
 var _phase_t := 0.0
 
 func _init(boss) -> void:
@@ -23,6 +24,18 @@ var dormant := 0.0          # awakening in its lair: the boss rises, roars, then
 func tick(delta: float) -> void:
 	if retreating:
 		return
+	# fleeing to its escape portal: it runs, it does not fight (and can be cut down)
+	if b.has_meta("flee_portal"):
+		var ep = b.get_meta("flee_portal")
+		if ep == null or not is_instance_valid(ep):
+			b.remove_meta("flee_portal")
+		else:
+			var to: Vector3 = ep.global_position - b.global_position
+			to.y = 0
+			b.move_input = to.normalized() if to.length() > 0.3 else Vector3.ZERO
+			if to.length() > 0.3:
+				b.face_dir(to)
+			return
 	if dormant > 0.0:
 		dormant -= delta
 		b.move_input = Vector3.ZERO
@@ -196,6 +209,12 @@ func _enter_phase(i: int) -> void:
 	ability_cd.clear()
 	for ab in b.bonus_abilities:
 		ability_cd[ab] = 2.0
+	# a phase that drags the fight into another realm opens with it
+	signature = ""
+	for ab in ph.get("use", []):
+		if str(b.def.abilities.get(ab, {}).get("type", "")) == "portal" and Game.world and Game.world.dimension == "":
+			signature = ab
+			break
 	# the shield follows its own state machine (ends now, cool-down kept)
 	if b.shield != null:
 		b.shield.on_phase()
@@ -266,6 +285,15 @@ func _score(typ: String, spec: Dictionary, d: float) -> float:
 	return 0.4
 
 func _try_ability(d: float, dir: Vector3) -> bool:
+	if signature != "":
+		var sab := signature
+		signature = ""
+		var sspec: Dictionary = b.def.abilities.get(sab, {})
+		if not sspec.is_empty() and not b.disabled_abilities.has(sab) and Game.world and Game.world.dimension == "":
+			ability_cd[sab] = float(sspec.get("cd", 6.0))
+			global_cd = 1.8
+			_do(str(sspec.type), sspec, dir)
+			return true
 	var av := _available()
 	if av.is_empty():
 		return false
@@ -494,6 +522,11 @@ func _do(typ: String, spec: Dictionary, dir: Vector3) -> void:
 				VFX.ring(b.global_position, 6.0, Color(0.6, 0.2, 1.0), 1.0)
 				MagicFX.ground_rune(b.global_position, "rift", Color(0.6, 0.3, 1.0), 3.5, 1.6, 2.5, 1.0)
 				Audio.play_sfx("portal_open", b.global_position)
+				# the boss speaks before it drags the fight into its own realm
+				var line: String = str(b.def.get("portal_line", "«Здесь ты силён. Посмотрим, каков ты в моём мире!»"))
+				VFX.text(b.chest() + Vector3(0, 1.4, 0), line, Color(0.9, 0.6, 1.0))
+				Events.notify.emit("%s: %s" % [b.display_name, line], Color(0.9, 0.6, 1.0))
+				b.set_meta("arena_changed", true)
 				_later(1.2, func(): Game.world.enter_dimension(spec.get("dimension", "distorted"), {"boss": b}))
 		"hook":
 			var f4: Vector3 = dir
@@ -546,10 +579,21 @@ func _do(typ: String, spec: Dictionary, dir: Vector3) -> void:
 		_:
 			BossMoves.run(self, typ, spec, dir)
 
+func can_portal_escape() -> bool:
+	if Game.world == null or Game.world.dimension != "" or Game.mode != "world" or b.has_meta("rival_id"):
+		return false
+	var ab: Dictionary = b.def.get("abilities", {})
+	return b.def.get("caster", false) or ab.has("portal") or ab.has("blink")
+
 ## Escape: a visible retreat the hero can stop (Rivals); the old instant
 ## vanish stays only as a fallback when the Chronicles are switched off.
 func _escape() -> void:
 	b.times_escaped += 1
+	# casters and blinkers tear a portal open and run for it — the hero can
+	# stop them on the way or follow them through (FACTIONS & RIFTS §6)
+	if can_portal_escape():
+		if EscapePortal.open_for(b, target) != null:
+			return
 	if Rivals.inst != null:
 		var r := Rivals.track(b, "boss")
 		if not r.is_empty() and b.mind != null:
