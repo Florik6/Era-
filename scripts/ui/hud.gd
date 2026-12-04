@@ -62,7 +62,7 @@ class IconButton extends Button:
 	var kind := "star"
 	func _init(k: String) -> void:
 		kind = k
-		custom_minimum_size = Vector2(50, 50)
+		custom_minimum_size = Vector2(60, 60)     # ≈ 6 mm on a phone: a finger target
 		focus_mode = Control.FOCUS_NONE
 		var empty := StyleBoxEmpty.new()
 		for st in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
@@ -283,6 +283,9 @@ func _build_topright() -> void:
 	col.offset_left = -240
 	col.offset_right = 0
 	col.offset_top = 0
+	# wider content (five buttons, a long date line) grows to the LEFT: the
+	# column stays inside the screen on every aspect ratio
+	col.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	col.add_theme_constant_override("separation", 4)
 	col.alignment = BoxContainer.ALIGNMENT_BEGIN
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -300,17 +303,29 @@ func _build_topright() -> void:
 			if Game.world and Game.world.ui:
 				Game.world.ui.open(nm))
 		btns.add_child(b)
+	# cards sit to the LEFT of the minimap: the column keeps its height, so on
+	# a phone they never cover the potion / weapon-swap touch buttons below it
+	var mid := HBoxContainer.new()
+	mid.alignment = BoxContainer.ALIGNMENT_END
+	mid.add_theme_constant_override("separation", 6)
+	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(mid)
+	var cards := VBoxContainer.new()
+	cards.add_theme_constant_override("separation", 4)
+	cards.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	cards.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mid.add_child(cards)
 	minimap = Minimap.new()
 	minimap.custom_minimum_size = Vector2(176, 176)
 	minimap.size_flags_horizontal = Control.SIZE_SHRINK_END
-	col.add_child(minimap)
+	mid.add_child(minimap)
 	time_lbl = _label(13, Color(0.9, 0.9, 0.85))
 	time_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	col.add_child(time_lbl)
 	# faction card (only for members): emblem colour, organisation, rank, progress to the next rank
 	fac_card = _card(Color(0.9, 0.75, 0.4))
 	fac_card.gui_input.connect(func(e): _card_tap(e, "my_faction"))
-	col.add_child(fac_card)
+	cards.add_child(fac_card)
 	var fv := VBoxContainer.new()
 	fv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fv.add_theme_constant_override("separation", 2)
@@ -327,7 +342,7 @@ func _build_topright() -> void:
 	# current events (tap for details)
 	event_card = _card(Color(1.0, 0.6, 0.35))
 	event_card.gui_input.connect(func(e): _card_tap(e, "events"))
-	col.add_child(event_card)
+	cards.add_child(event_card)
 	event_lbl = _label(14, Color(1.0, 0.7, 0.4))
 	event_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	event_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -630,6 +645,8 @@ func _update_capture() -> void:
 	cap_box.visible = not info.is_empty()
 	if info.is_empty():
 		return
+	# a tutorial hint shares the top centre: the strip moves below it
+	cap_box.offset_top = maxf(96.0, hints.get_rect().end.y + 6.0) if hints != null and hints.visible else 96.0
 	cap_lbl.text = "%s · %s" % [info.name, info.text]
 	cap_lbl.modulate = info.col
 	var pr: float = float(info.progress)
