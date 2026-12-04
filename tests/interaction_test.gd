@@ -160,6 +160,10 @@ class Harness:
 		ck("inventory, xp and level kept", pl.data.inv.items.size() >= inv_before and (pl.data.level > lvl_before or pl.data.xp >= xp_before))
 		ck("camera snapped back to the player", w.cam.target == pl and w.cam.global_position.distance_to(pl.global_position) < 40.0)
 		ck("rift reports closed after clearing", rn != null and rn.rift_block_reason() != "", rn.rift_block_reason() if rn else "")
+		# FACTIONS & RIFTS §13: a cleared rift shows its results (a modal screen — the world waits)
+		ck("the rift results screen opens after a cleared rift", w.ui.top_name() == "dialog", w.ui.top_name())
+		_close_ui()
+		await wait(0.2)
 		# stand right next to it for a while: no re-teleport loop
 		await _go_near(rp, Vector3(1.0, 0, 0))
 		pl.scripted_move = Vector3(-1, 0, 0)

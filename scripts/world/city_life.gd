@@ -234,7 +234,7 @@ func plan(n) -> Dictionary:
 	var kinds: Array = []
 	match prof:
 		"guard":
-			var shift := absi(hash(n.actor_id)) % 2
+			var shift := _guard_shift(n, sid)
 			var night := h >= 22.0 or h < 6.0
 			if night and shift == 0:
 				act = "sleep"
@@ -414,6 +414,20 @@ func perform(n, pl: Dictionary, delta: float) -> void:
 			n.set_meta("act_cd", randf_range(6.0, 12.0))
 			if randf() < 0.3:
 				n.start_action("work", 1.0, 0.5, {"anim": "talk"})
+
+## Night shift of a guard: the town's guards alternate by their order (not by
+## a hash of the id), so a town with two or more guards always keeps one on
+## watch at night whatever ids its people happened to get.
+func _guard_shift(n, sid: String) -> int:
+	var ids: Array = []
+	for o in world.settlement_npcs.get(sid, []):
+		if is_instance_valid(o) and not o.is_dead and str(o.get_meta("prof", "")) == "guard":
+			ids.append(str(o.actor_id))
+	if ids.size() < 2:
+		return absi(hash(n.actor_id)) % 2
+	ids.sort()
+	var i := ids.find(str(n.actor_id))
+	return (i if i >= 0 else absi(hash(n.actor_id))) % 2
 
 ## Counted once when a person settles at a spot.
 func arrived(n, pl: Dictionary) -> void:

@@ -57,6 +57,7 @@ class H:
 		var hp0: float = tgt.hp
 		tgt.hp = tgt.max_hp
 		hp0 = tgt.hp
+		seed(4242)      # the same rolls (crits, spread) for every compared blow
 		Combat.deal(att, tgt, info)
 		var d: float = hp0 - tgt.hp
 		tgt.hp = tgt.max_hp
@@ -154,6 +155,8 @@ class H:
 		pl.hp = 99999.0
 		pl.global_position = mpos + Vector3(0, 0.3, 2.6)   # 2.6 m: in the blast, away from the drops
 		var php0: float = pl.hp
+		var inv0: int = pl.data.inv.items.size()
+		var sh0: int = pl.data.inv.count("chrono_shard")
 		await wait(3.6)
 		ck("meteor: the impact really damages whoever stands there", pl.hp < php0, "%.0f→%.0f" % [php0, pl.hp])
 		pl.apply_status("invuln", 999999.0)
@@ -161,7 +164,10 @@ class H:
 		for d in w.fx_root.get_children():
 			if d is ItemDrop and d.global_position.distance_to(mpos) < 6.0:
 				near_drops.append(str(d.item.get("base", "gold")))
-		ck("…drops Chronos shards and loot", near_drops.size() >= 2 and "chrono_shard" in near_drops, str(near_drops))
+		# the hero stands 3 m from the drops, so the magnet may already have pulled one into the bag
+		var picked: int = pl.data.inv.items.size() - inv0
+		var shard: bool = "chrono_shard" in near_drops or pl.data.inv.count("chrono_shard") > sh0
+		ck("…drops Chronos shards and loot", near_drops.size() + picked >= 2 and shard, "%s, picked up %d" % [str(near_drops), picked])
 		ck("…and a star elite climbs out", me.actors.size() >= 1 and is_instance_valid(me.actors[0]) and me.actors[0].elite)
 		for a in me.actors:
 			if is_instance_valid(a) and not a.is_dead:

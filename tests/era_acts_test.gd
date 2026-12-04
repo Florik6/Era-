@@ -179,7 +179,8 @@ class H:
 		ck("2) the tourney: a ring and the first opponent", opp != null and is_instance_valid(opp) and opp.team == "duel" and L(q2).objs.size() > 0)
 		opp.hp = opp.max_hp * 0.2
 		await wait(0.6)
-		ck("…brought to 25%% HP he yields (alive) and the bout counts", int(cur(q2).get("cur", 0)) == 1 and is_instance_valid(opp) and not opp.is_dead)
+		ck("…brought to 25%% HP he yields (alive) and the bout counts", int(cur(q2).get("cur", 0)) == 1 and is_instance_valid(opp) and not opp.is_dead,
+			"cur=%d paused=%s ui=«%s» opp hp %.0f/%.0f yielding=%s role=%s q=%s" % [int(cur(q2).get("cur", 0)), str(get_tree().paused), w.ui.top_name(), opp.hp if is_instance_valid(opp) else -1.0, opp.max_hp if is_instance_valid(opp) else -1.0, str(opp.get("yielding")) if is_instance_valid(opp) else "-", str(opp.get_meta("act_role", "")) if is_instance_valid(opp) else "-", str(q2.state)])
 		# a local fighter enters the lists for round 2
 		var entrant = bot("Сэр Годрик", "ambitious", s2 + Vector3(-25, 0, 6))
 		var o2 = null
@@ -232,7 +233,10 @@ class H:
 		var tgt = L(q4).get("target")
 		ck("…the tracks reveal the beast (elite, on the map)", tgt != null and is_instance_valid(tgt) and tgt.elite and q4.objectives[1].has("pos"))
 		var rv = L(q4).get("rival")
-		ck("…a rival hunter bot goes for the same quarry (§12)", rv != null and is_instance_valid(rv) and noted("Соперник-охотник"), "spawned=%s got=%s" % [rival.display_name, rv.display_name if rv != null and is_instance_valid(rv) else "-"])
+		ck("…a rival hunter bot goes for the same quarry (§12)", rv != null and is_instance_valid(rv) and noted("Соперник-охотник"), "spawned=%s got=%s · spawned valid=%s role=%s arch=%s enemy=%s d=%.0f metas=%s" % [rival.display_name if is_instance_valid(rival) else "-", rv.display_name if rv != null and is_instance_valid(rv) else "-",
+			str(is_instance_valid(rival)), str(rival.get("role")) if is_instance_valid(rival) else "-", str(rival.record.get("archetype", "")) if is_instance_valid(rival) and rival.get("record") is Dictionary else "-",
+			str(Game.is_enemy(rival, pl)) if is_instance_valid(rival) else "-", rival.global_position.distance_to(tgt.global_position) if is_instance_valid(rival) and tgt != null and is_instance_valid(tgt) else -1.0,
+			str(rival.get_meta_list()) if is_instance_valid(rival) else "-"])
 		kill(tgt, rv if rv != null and is_instance_valid(rv) else rival)
 		await wait(0.4)
 		ck("…his kill fails the hunt for the hero", q4.state == "failed" and noted("Добычу перехватил"))

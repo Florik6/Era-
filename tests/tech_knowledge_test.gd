@@ -193,7 +193,9 @@ class H:
 
 	# ============================================================ T3
 	func _t3_first_use(it: Dictionary) -> void:
-		var base_iv: float = 1.0 / float(ItemDB.base("pulse_rifle").spd)
+		# the hero's own interval with full knowledge (a random «swift» affix or other
+		# attack-speed bonus is part of the base; only the stage penalty is measured)
+		var base_iv: float = 1.0 / (float(ItemDB.base("pulse_rifle").spd) * (1.0 + pl.stat("aspd")))
 		ck("T3 first use: penalties of stage III (preparation ×1.5, spread ×2.2, reload ×1.8)", absf(pl.attack_interval() / base_iv - 1.5) < 0.05 and is_equal_approx(float(TechKnow.mods(pl).spread), 2.2) and is_equal_approx(float(TechKnow.mods(pl).reload), 1.8), "interval ×%.2f" % (pl.attack_interval() / base_iv))
 		Ammo.set_loaded(pl, 30)
 		idle()
@@ -239,7 +241,9 @@ class H:
 				Ammo.set_loaded(pl, 30)
 			await hold_fire(0.8)
 		ck("T4 practice shots raise experience → confident handling (IV)", TechKnow.family_stage(pl, "pulse") == 4 and TechKnow.raw_xp(d, "pulse") > before, "xp %.0f" % TechKnow.raw_xp(d, "pulse"))
-		var base_iv: float = 1.0 / float(ItemDB.base("pulse_rifle").spd)
+		# the hero's own interval with full knowledge (a random «swift» affix or other
+		# attack-speed bonus is part of the base; only the stage penalty is measured)
+		var base_iv: float = 1.0 / (float(ItemDB.base("pulse_rifle").spd) * (1.0 + pl.stat("aspd")))
 		ck("T4 confident: preparation ×1.1, spread ×1.25, reload ×1.2, handling 0.65", absf(pl.attack_interval() / base_iv - 1.1) < 0.05 and is_equal_approx(float(TechKnow.mods(pl).spread), 1.25) and is_equal_approx(pl.rig.handling, 0.65), "×%.2f" % (pl.attack_interval() / base_iv))
 		ck("T4 the boosted mode (5 units) and weapon skills open", Ammo.toggle_boost(pl) == "" and Ammo.boost_on(pl) and TechKnow.skill_block(pl, DBAbilities.get_ab("we_pulse_boost")) == "")
 		Ammo.toggle_boost(pl)

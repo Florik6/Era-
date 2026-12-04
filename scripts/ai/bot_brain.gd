@@ -507,6 +507,10 @@ func _plan_explore() -> void:
 	path = [n.global_position + Vector3(cos(a), 0, sin(a)) * randf_range(20.0, 55.0)]
 
 func _drink() -> void:
+	# tourney rules (FACTIONS & RIFTS §9): no potions in the ring — a bout goes
+	# to the yield at a quarter of health, a drink would make it endless
+	if n.has_meta("act_role") and str(n.get_meta("act_role")) == "duel":
+		return
 	for it in n.data.inv.items:
 		if it.base == "potion_hp":
 			n.heal(n.max_hp * 0.4)

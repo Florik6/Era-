@@ -362,8 +362,12 @@ class Suite:
 		await wait(1.0)
 		ok("rift objective completes, exit opens", w.dim_node.done)
 		w.dim_node.finish_and_leave()
-		await wait(0.3)
+		await wait(1.0)
 		ok("player returns to the world", w.dimension == "" and Chronicle.count_type("rift_cleared", "player") >= 1)
+		# the rift results screen (modal: the world waits until it is closed)
+		ok("rift results screen shown", w.ui.top_name() == "dialog", w.ui.top_name())
+		w.ui.close_all()
+		await wait(0.2)
 
 	func _ai(w, p) -> void:
 		var rec: Dictionary = w.legends.new_record("Охотник", {"level": 8, "archetype": "aggressive", "class_id": "warrior"})

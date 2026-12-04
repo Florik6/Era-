@@ -103,8 +103,34 @@ class H:
 			if w.ui.top_name() != "":
 				w.ui.close_top()
 				await get_tree().process_frame
-	func talk(rep) -> void:
+	## town NPCs are streamed: when the hero walks far away (a hold point, a
+	## bounty) the town's people are freed and spawned anew on return — so the
+	## representative is looked up again instead of keeping a stale reference
+	var town_id := ""
+	var town_c := Vector3.ZERO
+	var rep_fid := "steel_lion"
+	var rep_node = null
+	func REP():
+		if rep_node != null and is_instance_valid(rep_node) and not rep_node.is_dead:
+			return rep_node
+		for n in w.settlement_npcs.get(town_id, []):
+			if is_instance_valid(n) and not n.is_dead and str(n.get_meta("faction_rep", "")) == rep_fid:
+				rep_node = n
+				return n
+		return null
+	func rp() -> Vector3:
+		var r = REP()
+		return r.global_position if r != null else town_c
+	func talk(_rep = null) -> void:
 		await close_ui()
+		var rep = REP()
+		if rep == null:
+			put(town_c)
+			for i in 30:
+				await wait(0.25)
+				rep = REP()
+				if rep != null:
+					break
 		for i in 5:
 			put(rep.global_position + Vector3(1.3, 0, 0.3))
 			await wait(0.3)
@@ -157,9 +183,12 @@ class H:
 		ck("…representatives are marked on the map", mk.size() >= reps.size() and mk[0].kind == "faction_rep")
 		var fid := "steel_lion"
 		var rep = reps.get(fid)
+		rep_node = rep
+		town_id = str(town.id)
+		town_c = Vector3(town.pos.x, w.ground_height(Vector3(town.pos.x, 0, town.pos.y)) + 0.5, town.pos.y)
 		var rival: String = fo.rival_of(fid)
 		# ---------------------------------------------------------- 3. talk → trial → join
-		await talk(rep)
+		await talk()
 		ck("3) the touch button opens the representative's dialog", w.ui.top_name() == "dialog" and has_opt("Хочу вступить"), str(dialog_opts().map(func(x): return x.text)))
 		await choose("Хочу вступить")
 		ck("…the trial is explained before accepting", w.ui.top_name() == "dialog" and has_opt("Принять испытание"))
@@ -187,7 +216,7 @@ class H:
 			await wait(0.35)
 		ck("…beaten by the attack button, the champion yields instead of dying", champ.yielding and not champ.is_dead, "hp %.0f/%.0f" % [champ.hp, champ.max_hp])
 		ck("…the duel objective is done, next: report", w.quests.current_obj(tq).get("kind", "") == "report")
-		await talk(rep)
+		await talk()
 		ck("…the representative accepts the report", has_opt("Доложить"))
 		var rival_rep0: float = fs.rep(rival)
 		await choose("Доложить")
@@ -195,12 +224,12 @@ class H:
 		ck("…the rival «%s» turns hostile" % DBEras.faction(rival).name, fs.rep(rival) < rival_rep0 and fs.rep(rival) <= -30.0, "%.0f→%.0f" % [rival_rep0, fs.rep(rival)])
 		ck("…the trial quest is completed in the journal", tq.state == "done")
 		# ---------------------------------------------------------- 4. board: investigation
-		await talk(rep)
+		await talk()
 		ck("5) members get the organization's quest board", has_opt("Задания организации"))
 		await choose("Задания организации")
 		await close_ui()
 		var qi: Dictionary = board_q(fid, "investigation")
-		fo.accept_board(fid, qi, rep.global_position)
+		fo.accept_board(fid, qi, rp())
 		await wait(0.4)
 		var Li: Dictionary = fo.live.get(qi.id, {})
 		ck("…investigation: clues are real objects in the world (%d)" % Li.get("objs", []).size(), Li.get("objs", []).size() == 3)
@@ -221,21 +250,21 @@ class H:
 		if culprit:
 			culprit.die(pl)
 		await wait(0.2)
-		await talk(rep)
+		await talk()
 		await choose("Доложить")
 		ck("…reported: completed, reputation rises (control check 2)", qi.state == "done" and fs.rep(fid) > rep_before, "%.0f→%.0f" % [rep_before, fs.rep(fid)])
 		ck("…counts as a faction quest (1)", int(fo.fac(fid).quests) == 1)
 		# ---------------------------------------------------------- 5. promotion 0 → 1
 		ck("6) reputation alone does not promote", fs.rank(fid) == 0)
 		fs.add_rep(fid, 120.0 - fs.rep(fid) + 1.0, "тест")
-		await talk(rep)
+		await talk()
 		ck("…with 120 reputation and a quest the representative offers promotion", has_opt("Просить о повышении"))
 		await choose("Просить о повышении")
 		ck("…new rank: %s (control check 3)" % fs.rank_name(fid), fs.member_of() == fid and fs.rank(fid) == 1)
 		# ---------------------------------------------------------- 6. infiltration: unseen and seen
 		await close_ui()
 		var qn: Dictionary = board_q(fid, "infiltration")
-		fo.accept_board(fid, qn, rep.global_position)
+		fo.accept_board(fid, qn, rp())
 		await wait(0.3)
 		var Ln: Dictionary = fo.live.get(qn.id, {})
 		var spot: Vector3 = fo._v3(qn.spot)
@@ -267,7 +296,7 @@ class H:
 		await wait(0.6)
 		ck("…leaving 70 m completes the escape", w.quests.current_obj(qn).get("kind", "") == "report")
 		var qn2: Dictionary = board_q(fid, "infiltration")
-		fo.accept_board(fid, qn2, rep.global_position)
+		fo.accept_board(fid, qn2, rp())
 		await wait(0.3)
 		var Ln2: Dictionary = fo.live.get(qn2.id, {})
 		var s0 = Ln2.actors[0]
@@ -282,13 +311,13 @@ class H:
 		for s in Ln2.get("actors", []) + sentries:
 			if is_instance_valid(s) and not s.is_dead:
 				s.queue_free()
-		await talk(rep)
+		await talk()
 		await choose("Доложить")
 		ck("…the successful infiltration is reported (quests 2)", qn.state == "done" and int(fo.fac(fid).quests) == 2)
 		# ---------------------------------------------------------- 7. conflict
 		await close_ui()
 		var qc: Dictionary = board_q(fid, "conflict")
-		fo.accept_board(fid, qc, rep.global_position)
+		fo.accept_board(fid, qc, rp())
 		await wait(0.3)
 		var Lc: Dictionary = fo.live.get(qc.id, {})
 		var cmd = null
@@ -308,7 +337,7 @@ class H:
 		if cmd:
 			cmd.die(pl)
 		await wait(0.2)
-		await talk(rep)
+		await talk()
 		await choose("Доложить")
 		ck("…commander beaten → completed (quests 3), the rival dislikes it", qc.state == "done" and int(fo.fac(fid).quests) == 3 and fs.rep(rival) < r_rival0)
 		# ---------------------------------------------------------- 8. rank 2: deed + veteran gear
@@ -330,7 +359,7 @@ class H:
 		ck("…rank 2 «%s» gives veteran gear" % fs.rank_name(fid), fs.rank(fid) == 2 and vet, "inv %d→%d" % [inv0, pl.data.inv.items.size()])
 		# ---------------------------------------------------------- 9. hold + artifact + bounty
 		var qh: Dictionary = board_q(fid, "hold")
-		fo.accept_board(fid, qh, rep.global_position)
+		fo.accept_board(fid, qh, rp())
 		qh.objectives[0].need = 8
 		var hc: Vector3 = Vector3(qh.objectives[0].pos[0], 0, qh.objectives[0].pos[1])
 		put(hc)
@@ -347,10 +376,10 @@ class H:
 		for a in Lh.get("actors", []):
 			if is_instance_valid(a) and not a.is_dead:
 				a.die(pl)
-		await talk(rep)
+		await talk()
 		await choose("Доложить")
 		var qa: Dictionary = board_q(fid, "artifact")
-		fo.accept_board(fid, qa, rep.global_position)
+		fo.accept_board(fid, qa, rp())
 		await wait(0.3)
 		var La: Dictionary = fo.live.get(qa.id, {})
 		for o in La.get("objs", []).duplicate():
@@ -365,12 +394,12 @@ class H:
 			chest.interact(pl)
 		await wait(0.2)
 		ck("…opening it advances the quest", w.quests.current_obj(qa).get("kind", "") == "report")
-		await talk(rep)
+		await talk()
 		await choose("Доложить")
 		ck("…quests 5", int(fo.fac(fid).quests) == 5, str(fo.fac(fid).quests))
 		# ---------------------------------------------------------- 10. a time limit
 		var qt2: Dictionary = board_q(fid, "conflict")
-		fo.accept_board(fid, qt2, rep.global_position)
+		fo.accept_board(fid, qt2, rp())
 		ck("12) some quests have a time limit shown in the tracker", qt2.has("time_left") and "⏱" in w.quests.tracked_text())
 		qt2.time_left = 1.0
 		await wait(1.6)
@@ -410,7 +439,7 @@ class H:
 		fo.fac(fid).quests = 10
 		fs.add_rep(fid, 1601.0 - fs.rep(fid), "тест")
 		ck("14) rank 4 needs the Magister trial", not fo.promo_status(fid).get("ok", false) and fo.can_start_magister(fid))
-		var qm: Dictionary = fo.start_magister(fid, rep.global_position)
+		var qm: Dictionary = fo.start_magister(fid, rp())
 		var mc: Vector3 = fo._v3(qm.spot)
 		put(mc + Vector3(2, 0, 0))
 		var waves_seen := 0
@@ -425,7 +454,7 @@ class H:
 			if w.quests.current_obj(qm).get("kind", "") == "report":
 				break
 		ck("…three waves and the enemy champion are fought (waves %d)" % waves_seen, waves_seen == 3 and w.quests.current_obj(qm).get("kind", "") == "report", w.quests.current_obj(qm).get("text", ""))
-		await talk(rep)
+		await talk()
 		await choose("Доложить")
 		ck("…the trial is reported, the deed is recorded", fo.d.deeds.magister and fo.promo_status(fid).get("ok", false))
 		fo.promote(fid)
@@ -449,7 +478,7 @@ class H:
 		ck("16) saved: membership, promotion, quests count and deeds are in the save", ok_save and ws.get("faction_ops", {}).get("fac", {}).get(fid, {}).get("promoted", -1) == 4 and ws.get("faction_ops", {}).get("deeds", {}).get("magister", false))
 		# ---------------------------------------------------------- 15. leaving
 		var qx: Dictionary = board_q(fid, "bounty")
-		fo.accept_board(fid, qx, rep.global_position)
+		fo.accept_board(fid, qx, rp())
 		var rx: float = fs.rep(fid)
 		fs.leave()
 		await wait(0.2)

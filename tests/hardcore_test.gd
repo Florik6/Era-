@@ -50,6 +50,14 @@ class H:
 		ck("a new character starts in the normal mode", Profile.difficulty == "normal" and not hc.enabled())
 		var foe = w.spawner.spawn_enemy(DBEras.era(0).enemies[0], pl.global_position + Vector3(0, 0, -2.0), 1)
 		foe.base_speed = 0.0
+		# a fixed sword: the bandit's random weapon (a mace makes bruises, not cuts)
+		# must not decide what the slash checks below see
+		if foe.data != null:
+			var sw: Dictionary = ItemDB.create("sword_iron", 0, 1)
+			foe.data.inv.add(sw)
+			foe.data.inv.equip_item(sw)
+			if foe.has_method("refresh_gear"):
+				foe.refresh_gear()
 		await frames(3)
 		var mhp0: float = pl.max_hp
 		var sp0: float = pl.speed()

@@ -194,9 +194,14 @@ class H:
 		var sky_before: Color = (w.env.environment.sky.sky_material as ProceduralSkyMaterial).sky_top_color
 		var world_pos: Vector3 = pl.global_position
 		pl.statuses.erase("invuln")
+		# wandering wildlife near the ring would close it («рядом враги») — clear it first
+		kill_all_near(rift.global_position, 30.0, pl)
+		await wait(0.3)
+		var why5: String = rift.rift_block_reason()
+		var tgt5 = pl.interact_target
 		await tap("interact")
 		await wait(1.6)
-		ck("5) the touch button enters the rift (no menu, no loading screen)", w.dimension == "forgotten", w.dimension)
+		ck("5) the touch button enters the rift (no menu, no loading screen)", w.dimension == "forgotten", "%s · closed: «%s» · target %s" % [w.dimension, why5, str(tgt5)])
 		var dim = w.dim_node
 		var dim_sky: Color = dim.sky_top if dim else Color.BLACK
 		# the transfer and the sky blend take a moment: wait for them (≤ 4 s)
@@ -294,6 +299,10 @@ class H:
 		ck("…the world's sky is restored (not the rift's)", not sky_back.is_equal_approx(dim_sky))
 		ck("…the conquered rift is «Портал нестабилен» until tomorrow", rift.rift_block_reason().begins_with("Портал нестабилен"), rift.rift_block_reason())
 		ck("…the conquest is in the chronicle", Chronicle.events.any(func(e): return str(e.type) == "rift_cleared"))
+		# the results of the cleared rift (§13) — a modal screen; close it
+		await wait(0.4)
+		ck("…the rift results screen opens", w.ui.top_name() == "dialog", w.ui.top_name())
+		await close_ui()
 		# ---------------------------------------------------------- 9. retreat
 		await wait(6.5)       # the return guard
 		var r2 := make_rift(w, "warped_medieval")

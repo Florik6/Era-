@@ -39,6 +39,7 @@ class H:
 		await get_tree().create_timer(s, true, false, true).timeout
 	func _ready() -> void:
 		Events.actor_damaged.connect(_on_dmg)
+		Events.actor_killed.connect(_on_kill)
 		_run()
 	func _on_dmg(t, amount: float, src, _dt: String) -> void:
 		if amount <= 0.0 or src == null or not is_instance_valid(src) or not is_instance_valid(t):
@@ -48,6 +49,14 @@ class H:
 		civil_hits += 1
 		var k := "%s->%s" % [str(src.get("role")), str(t.get("role"))]
 		civil_detail[k] = int(civil_detail.get(k, 0)) + 1
+	## who repels the raid: guards, but also the capital's archmage mentors and
+	## faction soldiers often cut the band down before a guard gets there
+	var raid_killers := {}
+	func _on_kill(v, k) -> void:
+		if v == null or not is_instance_valid(v) or str(v.get("team")) != "bandit" or k == null or not is_instance_valid(k):
+			return
+		var role: String = str(k.get("role"))
+		raid_killers[role] = int(raid_killers.get(role, 0)) + 1
 	func set_hour(hh: float) -> void:
 		Game.game_time = floor(Game.game_time) + 1.0 + hh / 24.0
 	func folk() -> Array:
@@ -193,13 +202,19 @@ class H:
 		for a in folk():
 			if a.get("role") == "guard" and a.brain.goal == "fight":
 				guard_fight += 1
-		ck("the guard responds to the raid", guard_fight >= 1 or cpz.stats.guard_responses > 0, "fighting %d, responses %d" % [guard_fight, cpz.stats.guard_responses])
+		var defender_kills: int = int(raid_killers.get("guard", 0)) + int(raid_killers.get("mentor", 0)) + int(raid_killers.get("soldier", 0))
+		ck("the town's defenders respond to the raid (guards, or mentors / soldiers who get there first)", guard_fight >= 1 or cpz.stats.guard_responses > 0 or defender_kills >= raid.actors.size(),
+			"guards fighting %d, guard responses %d, raiders slain by %s" % [guard_fight, cpz.stats.guard_responses, str(raid_killers)])
 		for r in raid.actors:
 			if is_instance_valid(r) and not r.is_dead:
 				r.take_damage({"amount": 99999.0, "dtype": "slash", "src": pl})
 		await wait(2.0)
 		ck("the raid ends when the band is beaten", not raid in w.director.events)
-		ck("the town moves to recovery", cpz.state_of(cap.id) == "recovery", cpz.state_of(cap.id))
+		var why_st := ""
+		for lg in cpz.log:
+			if lg.sid == cap.id:
+				why_st = "%s→%s: %s" % [lg.from, lg.to, lg.reason]
+		ck("the town moves to recovery", cpz.state_of(cap.id) == "recovery", "%s (last change %s)" % [cpz.state_of(cap.id), why_st])
 		ck("no new raid right after the last one", not cpz.can_raid(cap.id))
 		var refused0: int = cpz.stats.raids_refused
 		w.director._start("bandit_raid", pl.global_position)
