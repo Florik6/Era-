@@ -238,6 +238,10 @@ func _think() -> void:
 	if committed and hero != null and is_instance_valid(hero) and not hero.is_dead and not enemies.has(hero) and not hero.statuses.has("stealth"):
 		if Game.is_enemy(n, hero) and n.global_position.distance_to(hero.global_position) < 45.0:
 			enemies.append(hero)
+	# a World Mind hunter who came to speak first holds his fire until he has spoken
+	var talk_first: bool = n.has_meta("wm_talk_first")
+	if talk_first and hero != null:
+		enemies.erase(hero)
 	if wm_stance == "flee" and Game.player != null and is_instance_valid(Game.player) and not Game.player.is_dead:
 		if n.global_position.distance_to(Game.player.global_position) < 40.0:
 			threat = Game.player
@@ -294,7 +298,7 @@ func _think() -> void:
 	if hp_f < 0.45 and n.data and n.data.inv.count("potion_hp") > 0 and n.act.is_empty():
 		_drink()
 	# --- hunters chase the player
-	if n.hunting_player and Game.player and not Game.player.is_dead:
+	if n.hunting_player and not talk_first and Game.player and not Game.player.is_dead:
 		var dp: float = n.global_position.distance_to(Game.player.global_position)
 		if dp < 120.0 and best_goal != "flee":
 			if dp < sight:

@@ -45,6 +45,9 @@ func _think() -> void:
 	if own and own.is_player and own.get("companion_mode") == "hold":
 		target = null
 		return
+	# a World Mind hunter who came to speak first holds back until he has spoken
+	if m.has_meta("wm_talk_first") and target != null and target == Game.player:
+		target = null
 	if target == null:
 		var best = null
 		var bd := sense
@@ -54,6 +57,8 @@ func _think() -> void:
 		else:
 			for a in Game.actors_near(center, sense):
 				if a == m or a.is_dead or not Game.is_enemy(m, a):
+					continue
+				if a == Game.player and m.has_meta("wm_talk_first"):
 					continue
 				if a.statuses.has("stealth") and a.global_position.distance_to(m.global_position) > 3.0:
 					continue

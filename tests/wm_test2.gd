@@ -221,6 +221,8 @@ class H:
 			await _higher_trial()
 		if only == "" or "rival" in only:
 			await _rival_return()
+		if only == "" or "cross" in only:
+			await _cross_era()
 		if only == "" or "logic" in only:
 			_logic_checks()
 		print("WM2_STATS ", WorldMind.stats, " cores=", WMCores.stats, " hunt=", WMHunt.stats, " rivals=", Rivals.stats)
@@ -546,6 +548,100 @@ class H:
 		ck("…and he does not pop up again at once (no endless return)", int(Rivals.stats.encounters) == enc1)
 
 	# ------------------------------------------------------------------ §34 logic checks
+	# ------------------------------------------------------------------ §15 a threat from another era
+	func _cross_era() -> void:
+		await quiet()
+		var W := wild_point(300.0)
+		put(W)
+		await wait(1.0)
+		await quiet()
+		Settings.wm_hunt = "on"
+		for h0 in wm.hunt.active_list():
+			h0.status = "done"
+		wm.g.hunt_last = -99.0
+		var om0: int = int(WMHunt.stats.omens)
+		var ok: bool = wm.hunt.open_cross("i58")
+		var h: Dictionary = {}
+		for x in wm.hunt.active_list():
+			if str(x.kind) == "temporal":
+				h = x
+		ck("15) a cross-era threat opens as a hunt with a reason: a time traveller follows the hero's trace", ok and not h.is_empty() and bool(h.get("cross", false)),
+			str(h.get("notes", [])).left(160))
+		if h.is_empty():
+			return
+		var r: Dictionary = Rivals.get_rec(str(h.get("rec", "")))
+		ck("…he is a named person with a record (not a nameless bandit with a future gun)", not r.is_empty() and str(r.get("name", "")) != "", Rivals.full_name(r) if not r.is_empty() else "-")
+		ck("…only one such traveller at a time", not wm.hunt.open_cross("i58"))
+		var d0: float = wm.hunt._dist_to_hero(h)
+		ck("…he starts far away, «in the seams of time», not near the hero", d0 > 1000.0, "%d m" % roundi(d0))
+		# he crosses (3× a walker's pace — the machine), the clock runs
+		h.stage = 6
+		h.last_step = Game.game_time
+		var steps := 0
+		while int(h.stage) == 6 and steps < 40:
+			Game.game_time += 0.01
+			wm.hunt._travel(h)
+			steps += 1
+		ck("…he closes in over game time (no jump to the hero)", int(h.stage) == 7, "%d m → %d m in %d steps of 0.01 day" % [roundi(d0), roundi(wm.hunt._dist_to_hero(h)), steps])
+		var hid := str(h.id)
+		var t := 0.0
+		while not h.has("portal") and t < 6.0:
+			calm()
+			wm.hunt._try_intercept(h)
+			await wait(0.25)
+			t += 0.25
+		var portal := Vector3.INF
+		if h.has("portal"):
+			portal = ground(Vector3(float(h.portal[0]), 0, float(h.portal[1])))
+		var pd: float = portal.distance_to(pl.global_position) if portal != Vector3.INF else 0.0
+		ck("…first an omen: a rift opens far away (≥ 55 m) — nobody stands there yet", int(WMHunt.stats.omens) == om0 + 1 and pd >= 55.0 and hunter_bodies(hid) == 0,
+			"omens +%d, rift at %d m, bodies %d" % [int(WMHunt.stats.omens) - om0, roundi(pd), hunter_bodies(hid)])
+		var t_omen := Time.get_ticks_msec()
+		t = 0.0
+		while int(h.stage) == 7 and t < 14.0:
+			calm()
+			wm.hunt._try_intercept(h)
+			await wait(0.25)
+			t += 0.25
+		var L: Dictionary = wm.hunt.live.get(hid, {})
+		var leader = L.get("leader")
+		var at_rift: float = leader.global_position.distance_to(portal) if leader != null and is_instance_valid(leader) and portal != Vector3.INF else 999.0
+		ck("…then he steps out of that rift, seconds later (not behind the hero's back)", int(h.stage) == 8 and hunter_bodies(hid) >= 1 and at_rift < 8.0 and Time.get_ticks_msec() - t_omen >= 7000,
+			"stage %d, %.1f s after the omen, %.1f m from the rift, %d m from the hero" % [int(h.stage), (Time.get_ticks_msec() - t_omen) / 1000.0, at_rift,
+				roundi(leader.global_position.distance_to(pl.global_position)) if leader != null and is_instance_valid(leader) else -1])
+		if leader == null or not is_instance_valid(leader):
+			return
+		# he walks up and speaks first — no shot before the words
+		Rivals.inst.set_process(false)
+		var fought_early := false
+		var closest := 999.0
+		t = 0.0
+		while w.ui.top_name() != "dialog" and t < 45.0:
+			calm()
+			for a in L.get("actors", []):
+				if is_instance_valid(a) and not a.is_dead and a.get("brain") != null and str(a.brain.get("goal")) == "fight" and a.brain.get("target") == pl:
+					fought_early = true
+			closest = minf(closest, leader.global_position.distance_to(pl.global_position))
+			await wait(0.25)
+			t += 0.25
+		var txt := dialog_text()
+		ck("…he walks up and speaks before any fight: the reason and a choice (talk / fight)", w.ui.top_name() == "dialog" and not fought_early and txt.contains("равновес") and has_opt("Объясниться") and has_opt("Сражаться"),
+			"%.0f s, closest %.0f m, fought early %s, opts %s" % [t, closest, str(fought_early), str(dialog_opts().map(func(x): return x.text))])
+		# a hero with good deeds can explain himself: the traveller leaves, the world remembers
+		wm.g.karma = 4.0
+		await choose("Объясниться")
+		await wait(0.5)
+		ck("…a hero with good deeds explains himself: the traveller leaves in peace and it is remembered", int(h.stage) == 9 and str(h.get("result", "")) == "done" and wm.flag("time_warned") and str(h.notes.back()).contains("выслушав"),
+			"stage %d result %s flag %s" % [int(h.stage), str(h.get("result", "")), str(wm.flag("time_warned"))])
+		ck("…no duplicate of him anywhere", hunter_bodies(hid) <= 1 and wm.hunt.live.is_empty())
+		ck("…such a threat is rare: the scenario has a long cooldown and happens once per playthrough", int(DBWorldMind.scen("i58").cd) >= 14 and int(DBWorldMind.scen("i58").mx) == 1)
+		Rivals.inst.set_process(true)
+		for a in Game.actors_near(pl.global_position, 300.0):
+			if is_instance_valid(a) and str(a.get_meta("wm_hunter", "")) == hid:
+				a.queue_free()
+		h.status = "done"
+		await wait(0.5)
+
 	func _logic_checks() -> void:
 		var c: Dictionary = wm.context()
 		ck("34.4) the era matters: a medieval scenario is not offered in the modern era", not wm.eligible("m14", c).ok and str(wm.eligible("m14", c).why).contains("эпох"))

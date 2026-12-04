@@ -173,6 +173,7 @@ func open_cross(sid: String) -> bool:
 	h.pos = [p.x + 900.0, p.z + 900.0]      # «somewhere in the seams of time» — no road to walk
 	stats.cross += 1
 	_note(h, "След силы героя виден сквозь эпохи.")
+	_assign(h)                              # stage 4: a named traveller, one record
 	return true
 
 ## Deeds that can become a REASON for a hunt (§8) — strength alone is not one.
@@ -287,7 +288,7 @@ func _assign(h: Dictionary) -> void:
 	var nm: String = DBActors.rand_name(Profile.current_era, false, Game.rng)
 	h.name = nm
 	var body: String = str(d.body[clampi(Profile.current_era, 0, 4)])
-	var r := Rivals.create("%s %s" % [str(d.name).get_slice(" ", 0) if str(h.kind) in ["duelist", "temporal"] else "Охотник", nm], "hunter", body,
+	var r := Rivals.create("%s %s" % [{"duelist": "Дуэлянт", "temporal": "Странник времени"}.get(str(h.kind), "Охотник"), nm], "hunter", body,
 		{"level": int(h.lvl), "class_id": "mage" if str(d.style) == "caster" else "warrior", "faction": str(h.fac), "pos": h.pos.duplicate(), "max_returns": 2})
 	r.side = "enemy"
 	r.hunt = str(h.id)
@@ -428,6 +429,9 @@ func materialize(h: Dictionary) -> Array:
 		if a is NPC:
 			a.hunting_player = str(d.style) != "scout"
 		a.set_meta("wm_commit_until", Time.get_ticks_msec() + 30000)
+		# he came to speak first (an offer, a challenge, a warning): no shot
+		# before that — unless the hero strikes first
+		a.set_meta("wm_talk_first", true)
 	world.spawner.name_tag(leader, Color(1.0, 0.45, 0.35))
 	leader.elite = true
 	var mech: Array = []
@@ -478,13 +482,28 @@ func _tick_encounter(h: Dictionary, dt: float) -> void:
 		_spared_or_yield(h, leader)
 		return
 	var d: float = leader.global_position.distance_to(pl().global_position)
+	# the hero struck first: no words any more
+	if not bool(L.talked):
+		for a in alive:
+			if a.hp < a.max_hp - 0.5:
+				L.talked = true
+				_fight(str(h.id))
+				break
 	# the hunter speaks before the fight (challenge / offer)
 	if not bool(L.talked) and d < 14.0 and wm.busy_reason() in ["", "идёт бой"]:
 		L.talked = true
 		_talk(h, L)
-	elif not bool(L.talked) and d > 14.0 and leader.get("brain") != null and leader.brain.has_method("walk_to"):
+	elif not bool(L.talked) and d > 14.0:
 		for a in alive:
-			a.brain.walk_to(pl().global_position + (a.global_position - pl().global_position).normalized() * 10.0, 2.0)
+			var spot: Vector3 = pl().global_position + (a.global_position - pl().global_position).normalized() * 10.0
+			if a.get("brain") == null:
+				continue
+			if a.brain.has_method("walk_to"):
+				a.brain.walk_to(spot, 2.0)
+			elif a.brain.get("returning") != null:
+				# a creature (drone, construct, sentinel) walks up the same way
+				a.home = spot
+				a.brain.returning = true
 	# the hero slipped away
 	if d > 220.0:
 		L.far_t = float(L.far_t) + dt
@@ -523,6 +542,7 @@ func _fight(hid: String) -> void:
 	var L: Dictionary = live.get(hid, {})
 	for a in L.get("actors", []):
 		if is_instance_valid(a) and not a.is_dead:
+			a.remove_meta("wm_talk_first")
 			a.add_aggro(pl(), 9999.0)
 			if a.get("brain") != null and a.brain.get("think_t") != null:
 				a.brain.think_t = 0.0
@@ -588,6 +608,7 @@ func _end(h: Dictionary, result: String) -> void:
 			a.aggro.clear()
 			if a is NPC:
 				a.hunting_player = false
+			a.remove_meta("wm_talk_first")
 			a.set_meta("wm_leave", true)
 	if Rivals.inst != null and str(h.rec) != "":
 		Rivals.inst.active.erase(str(h.rec))
