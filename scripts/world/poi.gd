@@ -444,8 +444,17 @@ func rift_block_reason() -> String:
 	var pl = world.player
 	if pl == null or not is_instance_valid(pl) or pl.is_dead:
 		return "герой не готов"
-	for a in Game.actors_near(pl.global_position, 9.0):
-		if a != pl and not a.is_dead and Game.is_enemy(pl, a) and a.aggro.has("player"):
+	# a fight in progress shuts the ring: no stepping out of a boss fight (or
+	# away from a pursuer) into an unrelated rift. Bosses keep no aggro table,
+	# so an engaged boss counts within 40 m; a foe that fought the hero in the
+	# last seconds counts within 18 m (a bow keeps its distance)
+	for a in Game.actors_near(pl.global_position, 40.0):
+		if a == pl or a.is_dead or not Game.is_enemy(pl, a):
+			continue
+		var da: float = a.global_position.distance_to(pl.global_position)
+		var hunting: bool = a.aggro.has("player")
+		if (hunting and da < 9.0) or (hunting and pl.combat_t < 4.0 and da < 18.0) \
+				or (a is Boss and (a.engaged or pl.combat_t < 4.0)):
 			return "рядом враги — сначала отбейтесь"
 	if world.get("portal_block_until") != null and Time.get_ticks_msec() < int(world.portal_block_until):
 		return "портал восстанавливается"

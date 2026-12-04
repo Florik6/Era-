@@ -313,7 +313,9 @@ func _scan_interact() -> void:
 		if d < bd:
 			bd = d
 			best = o
-	if best != interact_target:
+	# a target freed since the last scan (a portal that closed, a picked-up
+	# drop) must not linger behind the context button
+	if best != interact_target or (interact_target != null and not is_instance_valid(interact_target)):
 		interact_target = best
 		Events.interact_changed.emit(best)
 

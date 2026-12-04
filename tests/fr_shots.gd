@@ -160,6 +160,7 @@ class H:
 			if wild != Vector3.INF:
 				w.director._start("meteor", wild)
 				ev_ok = true
+			w.director._t = -100000.0     # no further random events: their banners would skew the timing checks
 		await wait(1.5)
 		var hud = w.hud
 		# under software rendering the first frames after loading can stall
@@ -205,18 +206,21 @@ class H:
 		hud.hints._queue.clear()
 		hud.hints._t = 0.0
 		hud.hints.visible = false
+		# start from an empty centre: earlier banners (the event, the reputation) are done
+		hud._banner_queue.clear()
+		hud._banner_t = 0.0
 		Events.banner.emit("Проверка", "баннер в центре", Color(1, 1, 1))
 		await wait(0.1)
 		hud.hints.show_tip("night")
 		await wait(0.8)
 		var tip_during: bool = hud.hints.visible and "Наступила ночь" in hud.hints._label.text
 		var waited := false
-		for i in 24:
+		for i in 40:
 			await wait(0.25)
 			if hud.hints.visible and "Наступила ночь" in hud.hints._label.text:
 				waited = true
 				break
-		ck("a tutorial tip waits for the centre banner, then shows", not tip_during and waited)
+		ck("a tutorial tip waits for the centre banner, then shows", not tip_during and waited, "during %s, shown %s, banner_t %.2f, queued %d, ui %s" % [str(tip_during), str(waited), hud._banner_t, hud._banner_queue.size(), w.ui.top_name()])
 		var hb: Rect2 = hud.hints.get_global_rect()
 		ck("…the tip lets taps through and does not cover the cards", hud.hints.mouse_filter == Control.MOUSE_FILTER_IGNORE and not hb.intersects(hud.fac_card.get_global_rect()) and not hb.intersects(hud.event_card.get_global_rect()), "tip %s card %s" % [str(hb), str(hud.fac_card.get_global_rect())])
 		# ---------------------------------------------------------- taps
@@ -232,6 +236,14 @@ class H:
 		ck("tap on the faction card opens «Моя группировка» (one screen)", w.ui.top_name() == "my_faction" and w.ui.stack.size() == 1, "%s %d" % [w.ui.top_name(), w.ui.stack.size()])
 		await shot("fr_04_my_faction")
 		await close_ui()
+		# the meteor may already be over (its star elite slain by someone nearby):
+		# then a time-bound event (a magic storm) gives the card something to list
+		if not hud.event_card.visible:
+			w.director._start("magic_storm", pl.global_position)
+			for i in 16:
+				if hud.event_card.visible:
+					break
+				await wait(0.25)
 		await tap_ctrl(hud.event_card)
 		await wait(0.4)
 		ck("tap on the event card lists the current events (one dialog)", w.ui.top_name() == "dialog" and w.ui.stack.size() == 1, "%s %d" % [w.ui.top_name(), w.ui.stack.size()])

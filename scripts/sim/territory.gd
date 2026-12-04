@@ -196,10 +196,9 @@ func tick_point(poi, delta: float, dist: float) -> void:
 			r.phase = "assault"
 			return
 	r.phase = "assault"
-	var before: float = r.progress
+	# progress is shown on the HUD capture strip (no floating «Захват N%» over
+	# the flag: on a phone screen it landed on that strip and only duplicated it)
 	r.progress = minf(1.0, r.progress + delta / CAP_TIME)
-	if int(r.progress * 10) != int(before * 10):
-		VFX.text(c + Vector3(0, 3, 0), "Захват %d%%" % int(r.progress * 100), Color(0.6, 1.0, 0.6), 0.9)
 	if r.progress >= 1.0:
 		_start_hold(pid, r, owner_f, c)
 

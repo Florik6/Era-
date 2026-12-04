@@ -86,6 +86,9 @@ class Harness:
 		# ---------------------------------------------------------- A1: button + entry
 		var r0: Dictionary = rifts[0]
 		var rp := Vector3(r0.pos.x, 0, r0.pos.y)
+		# the world seed is not fixed here: the first ring may be a deep rift
+		# (Chronos), which needs a Chronos key since FACTIONS & RIFTS §5
+		pl.data.inv.add(ItemDB.create("chrono_key", 0, 1))
 		await wait(1.5)
 		ck("portals ignore the hero right after loading (anti re-entry)", w.portal_block_until > 0)
 		w.portal_block_until = 0

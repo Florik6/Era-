@@ -175,6 +175,18 @@ class H:
 		put(pl, rift.global_position + Vector3(9.0, 0, 0))
 		foe.die(pl)
 		await wait(0.3)
+		# a boss fight in progress shuts the ring too (bosses keep no aggro
+		# table: a bow hero 25 m from the boss used to slip out into the rift)
+		var bz: Boss = w.spawner.spawn_boss("executioner", rift.global_position + Vector3(25, 0, 0))
+		bz.apply_status("stun", 5.0)      # it only has to stand there
+		await wait(0.3)
+		bz.engaged = true
+		var why_b: String = rift.rift_block_reason()
+		bz.engaged = false
+		bz.queue_free()
+		pl.combat_t = 99.0
+		await wait(0.3)
+		ck("…an engaged boss 25 m away closes it as well", why_b.contains("враги") and rift.rift_block_reason() == "", "%s / after: «%s»" % [why_b, rift.rift_block_reason()])
 		# ---------------------------------------------------------- 4. deep rift: key
 		var deep := make_rift(w, "chronos")
 		deep.global_position += Vector3(0, 0, 18)
@@ -197,11 +209,17 @@ class H:
 		# wandering wildlife near the ring would close it («рядом враги») — clear it first
 		kill_all_near(rift.global_position, 30.0, pl)
 		await wait(0.3)
+		# their loot lands by the ring and, being nearer, would take the context
+		# button: clear it so the button targets the portal
+		for o in Game.grid.query(pl.global_position, 8.0, "interact"):
+			if is_instance_valid(o) and o is ItemDrop:
+				o.queue_free()
+		await wait(0.4)
 		var why5: String = rift.rift_block_reason()
 		var tgt5 = pl.interact_target
 		await tap("interact")
 		await wait(1.6)
-		ck("5) the touch button enters the rift (no menu, no loading screen)", w.dimension == "forgotten", "%s · closed: «%s» · target %s" % [w.dimension, why5, str(tgt5)])
+		ck("5) the touch button enters the rift (no menu, no loading screen)", w.dimension == "forgotten", "%s · closed: «%s» · target %s · d %.1f · scan %s" % [w.dimension, why5, str(tgt5), pl.global_position.distance_to(rift.global_position), str(pl.is_physics_processing())])
 		var dim = w.dim_node
 		var dim_sky: Color = dim.sky_top if dim else Color.BLACK
 		# the transfer and the sky blend take a moment: wait for them (≤ 4 s)
