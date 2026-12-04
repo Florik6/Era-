@@ -309,6 +309,12 @@ func _think() -> void:
 				best_goal = "travel"
 				dest = Game.player.global_position
 				best_s = 1.5
+	# --- a committed gang weighed its courage together: while the decision holds a member
+	# does not drift off to orbs or loot because his own odds look poor (fear still breaks it via flee)
+	if committed and hero != null and enemies.has(hero) and best_goal != "flee" and best_goal != "fight":
+		best_goal = "fight"
+		best_t = hero
+		best_s = maxf(best_s, 1.0)
 	# --- assist a benefactor (the player) in combat
 	if Game.player and is_instance_valid(Game.player) and not Game.player.is_dead and best_goal != "flee":
 		var gr: float = r_of("player").gratitude

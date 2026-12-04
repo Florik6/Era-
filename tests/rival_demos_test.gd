@@ -71,6 +71,9 @@ class H:
 	## Wait until the rival of `rid` appears and introduces himself.
 	func await_return(rid: String, pl) -> Object:
 		for i in 40:
+			# days pass in this loop without frames: the hero's last fight is long over
+			# (World Mind lets the rival come only when the hero is free, §23)
+			pl.combat_t = 99.0
 			rv._process(0.1)
 			var a = rv.active.get(rid)
 			if a != null and is_instance_valid(a):

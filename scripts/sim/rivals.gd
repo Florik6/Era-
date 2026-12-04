@@ -197,6 +197,10 @@ static func react(r: Dictionary, event: String) -> void:
 			rel.loyalty = 0.0
 		"death_of_master":
 			rel.grudge += 1.2
+		"left_for_dead":
+			# he crawled back from the edge of death (an abyss, a body left unchecked): it is personal now
+			rel.grudge += 0.3 if "cold" in tr or "noble" in tr else 0.45
+			rel.rivalry += 0.3 if "proud" in tr or "ambitious" in tr else 0.1
 	for k in ["respect", "fear", "envy", "grudge", "rivalry", "trust", "loyalty"]:
 		rel[k] = clampf(float(rel[k]), -1.0, 3.0)
 	rel.state = rel_state(r)
@@ -659,6 +663,8 @@ static func resolve_fallen(r: Dictionary, reason := "left") -> bool:
 		var why: String = {"left": "игрок оставил его при смерти, не убедившись в гибели", "abyss": "падение не убило его — он выбрался в другом подземье",
 			"evacuated": "союзники вынесли раненого"}.get(reason, "выжил")
 		remember(r, "survived", {"place": place_at(Vector3(float(r.fallen_pos[0]), 0, float(r.fallen_pos[1]))), "reason": why})
+		if reason != "evacuated":
+			react(r, "left_for_dead")
 		for w in r.wounds:
 			w.sev = maxi(int(w.sev), 2)
 		if r.wounds.is_empty():

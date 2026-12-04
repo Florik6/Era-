@@ -242,9 +242,12 @@ class H:
 			pl.global_position = keep
 		else:
 			ck("never in a peaceful town (he waits outside)", true, "no town found nearby — rule checked in code path")
+		# World Mind picks the moment (WORLD MIND 2.0 §23): the hero is free — not mid-fight, no menu
+		pl.combat_t = 99.0
+		var why_wait: String = WorldMind.inst.rival_moment("probe") if WorldMind.inst != null else ""
 		rv._try_encounter(r8)
 		var foe = rv.active.get(str(r8.id))
-		ck("outside towns, after the pauses, he really comes", int(Rivals.stats.encounters) == e0 + 1 and foe != null and is_instance_valid(foe))
+		ck("outside towns, after the pauses, he really comes", int(Rivals.stats.encounters) == e0 + 1 and foe != null and is_instance_valid(foe), "World Mind: %s" % (why_wait if why_wait != "" else "момент подходящий"))
 		if foe != null and is_instance_valid(foe):
 			ck("…he appears far away (≥ 30 m) and walks in, not next to the hero", foe.global_position.distance_to(pl.global_position) >= 30.0, "%.1f m" % foe.global_position.distance_to(pl.global_position))
 			var banner := [""]

@@ -485,7 +485,9 @@ func _tick_encounter(h: Dictionary, dt: float) -> void:
 	# the hero struck first: no words any more
 	if not bool(L.talked):
 		for a in alive:
-			if a.hp < a.max_hp - 0.5:
+			var src = a.get("last_attacker")
+			var by_hero: bool = src != null and is_instance_valid(src) and (src == pl() or src.get("owner_actor") == pl())
+			if a.hp < a.max_hp - 0.5 and by_hero:
 				L.talked = true
 				_fight(str(h.id))
 				break

@@ -886,6 +886,9 @@ func ev_by_id(id: String) -> Dictionary:
 ## arrives on foot from out of sight — never out of thin air at the hero's side.
 func _approach(ev: Dictionary) -> void:
 	var s := DBWorldMind.scen(str(ev.sid))
+	if s.is_empty():
+		_ev_finished(str(ev.id), "missed")
+		return
 	var w: Dictionary = DBWorldMind.WHO.get(str(s.who), DBWorldMind.WHO.villager)
 	var p = pl()
 	var npc = null
@@ -965,7 +968,8 @@ func _tick_events(dt: float) -> void:
 					# another system took the initiator over (froze it for its own scene): find someone else
 					npc.remove_meta("wm_ev")
 					ev.repick = int(ev.get("repick", 0)) + 1
-					if int(ev.repick) > 2:
+					# a gang's own parley (no scenario behind it) has nobody else to send
+					if int(ev.repick) > 2 or DBWorldMind.scen(str(ev.sid)).is_empty():
 						_refused(ev, "missed")
 					else:
 						_approach(ev)
