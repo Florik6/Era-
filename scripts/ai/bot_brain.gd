@@ -124,6 +124,25 @@ func investigate(pos: Vector3, secs: float = 9.0) -> void:
 	n.set_meta("investigating", pos)
 	VFX.text(n.global_position + Vector3(0, 2.4, 0), ["Тревога!", "Все туда!", "Что там творится?"][randi() % 3], Color(1.0, 0.7, 0.4), 0.8)
 
+## Walk straight to a point (no alarm, no offset) — errands such as digging a cache.
+func walk_to(pos: Vector3, secs: float = 20.0) -> void:
+	if goal == "routine":
+		_leave_routine()
+	dest = pos
+	path = [pos]
+	goal = "travel"
+	flee_pos = Vector3.INF
+	think_t = secs
+
+## Stay put for a while (digging, tending a wounded ally…); thinking resumes after `secs`.
+func hold(secs: float = 1.5) -> void:
+	if goal == "routine":
+		_leave_routine()
+	goal = "hold"
+	path = []
+	think_t = maxf(think_t, secs)
+	n.move_input = Vector3.ZERO
+
 func on_lost_to(winner) -> void:
 	if winner == null or not is_instance_valid(winner):
 		return
@@ -569,6 +588,8 @@ func _act(delta: float) -> void:
 				think_t = 0.0
 		"work":
 			_work(delta)
+		"hold":
+			n.move_input = Vector3.ZERO
 		_:
 			_follow_path(delta)
 

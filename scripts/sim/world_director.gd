@@ -947,6 +947,8 @@ func _tick_caravan(e: Dictionary) -> void:
 		_end(e, "Караван уничтожен.")
 		return
 	e.pos = leader.global_position
+	if QuestChains.inst != null and QuestChains.inst.is_wounded(leader):
+		return          # the merchant is down: the caravan waits for a bandage
 	var to = dest - leader.global_position
 	to.y = 0
 	var enemies_near := false
@@ -988,6 +990,13 @@ func _ambush(e: Dictionary) -> void:
 		if m:
 			m.add_aggro(leader, 60.0)
 			e.actors.append(m)
+	# the chain branches (FACTIONS & RIFTS §8): a traitor guard, a wounded merchant, or the thief
+	var variant := "thief"
+	if QuestChains.inst != null and QuestChains.inst.world == world:
+		variant = QuestChains.inst.on_ambush(e, str(e.data.get("force_variant", "")))
+	if variant != "thief":
+		Events.banner.emit("Засада!", "Бандиты нападают на караван!", Color(1.0, 0.5, 0.3))
+		return
 	# the thief grabs cargo and runs
 	var thief = world.spawner.spawn_enemy(bandits[0], leader.global_position + Vector3(2, 0, 2))
 	if thief:
@@ -1019,7 +1028,7 @@ func _thief_escaped(e: Dictionary, th) -> void:
 	rec.data = cd.to_dict()
 	rec.backstory = "Вор, ограбивший караван и сумевший скрыться."
 	th.queue_free()
-	world.quests.start_thief_chase({"display_name": rec.name, "actor_id": rec.id}, stolen)
+	world.quests.start_thief_chase({"display_name": rec.name, "actor_id": rec.id, "pos": rec.pos}, stolen)
 	Events.notify.emit("Вор скрылся! Новое задание: найти украденное.", Color(1.0, 0.6, 0.4))
 
 # ---------------------------------------------------------------- nemesis & hunters

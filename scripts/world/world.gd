@@ -114,7 +114,8 @@ func _ready() -> void:
 			["civic", "res://scripts/sim/civic_legends.gd"], ["magic_lore", "res://scripts/sim/magic_lore.gd"],
 			["beasts", "res://scripts/sim/beast_world.gd"], ["rivals", "res://scripts/sim/rivals.gd"],
 			["faction_ops", "res://scripts/sim/faction_ops.gd"], ["territory", "res://scripts/sim/territory.gd"],
-			["challenges", "res://scripts/sim/challenges.gd"]]:
+			["challenges", "res://scripts/sim/challenges.gd"], ["relic_hunters", "res://scripts/sim/relic_hunters.gd"],
+			["chains", "res://scripts/sim/quest_chains.gd"]]:
 		if not spec[0] in DISABLED_SUBSYSTEMS:
 			_attach_optional(spec[0], spec[1])
 	cam = GameCamera.new()
@@ -572,6 +573,8 @@ func _populate_settlement(s: Dictionary) -> void:
 	# the arbiter of rare trials (FACTIONS & RIFTS §11)
 	if Challenges.inst != null and Challenges.inst.world == self:
 		arr.append_array(Challenges.inst.spawn_arbiter(s))
+	if QuestChains.inst != null and QuestChains.inst.world == self:
+		arr.append_array(QuestChains.inst.spawn_fences(s))
 	settlement_npcs[s.id] = arr
 	if quests:
 		quests.on_settlement_visited(s)

@@ -30,7 +30,9 @@ func _physics_process(delta: float) -> void:
 	if _lod_skip(delta):
 		return
 	delta = _lod_dt
-	if not is_dead and brain != null:
+	if not is_dead and has_meta("wounded"):
+		move_input = Vector3.ZERO      # FACTIONS & RIFTS §8: a wounded merchant lies where he fell
+	elif not is_dead and brain != null:
 		brain.tick(delta)
 	_lod_pre = true
 	super._physics_process(delta)

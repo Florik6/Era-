@@ -252,6 +252,8 @@ func start_thief_chase(thief, stolen: Dictionary) -> void:
 		o.tracked = false
 	accept(q)
 	q.tracked = true
+	if QuestChains.inst != null and QuestChains.inst.world == world:
+		QuestChains.inst.on_chase_started(q, thief, stolen)
 
 ## Radius of the search area of the tracked objective (0 when the target is known).
 func tracked_area() -> float:
@@ -383,6 +385,8 @@ func _process(delta: float) -> void:
 		if q.has("time_left") and not world.player.is_dead:
 			q.time_left = float(q.time_left) - 0.5
 			if q.time_left <= 0.0:
+				if q.has("chain") and QuestChains.inst != null and QuestChains.inst.on_timeout(q):
+					continue          # the chain branches instead of failing (thief → fence)
 				_fail(q, "Время вышло: " + q.title)
 	var pp: Vector3 = world.player.global_position
 	_progress(func(o, _q):

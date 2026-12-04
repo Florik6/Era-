@@ -41,8 +41,11 @@ func drop_for(victim: Actor, killer) -> void:
 	# NPC inventories drop what they carried
 	if victim.data and victim.kind == "humanoid" and victim.get("role") in ["bot", "enemy", "hunter", "soldier"]:
 		var carried: Array = []
+		var hunter: bool = victim.get("relic_hunter") == true
 		for it in victim.data.inv.items:
-			if ItemDB.is_equipment(it) and randf() < 0.35:
+			if hunter and int(it.get("rarity", 0)) >= 2:
+				spawn_drop(it.duplicate(true), _scatter(p))      # a relic hunter's finds all fall out
+			elif ItemDB.is_equipment(it) and randf() < 0.35:
 				carried.append(it)
 		var w: Dictionary = victim.weapon()
 		if not w.is_empty() and randf() < (0.6 if victim.record.size() > 0 else 0.22):

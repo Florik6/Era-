@@ -239,6 +239,9 @@ func _legend_dialog(n) -> void:
 	opts.append({"text": "Кто ты?", "cb": func():
 		var bio: Dictionary = world.legends.biography(r)
 		world.ui.open("dialog", {"title": r.name, "text": "%s\n\n%s\n%s" % [bio.backstory, bio.relations, "\n".join(bio.chronicle.slice(-5))], "options": [{"text": "Назад", "cb": func(): _legend_dialog(n)}]})})
+	if n.get("relic_hunter") == true and RelicHunters.inst != null and RelicHunters.inst.world == world:
+		text += "\n\n" + RelicHunters.inst.talk_lines(n)
+		opts.push_front({"text": "Находки охотника (торг)", "cb": func(): RelicHunters.inst.trade(n)})
 	if rel.gratitude > 0.5:
 		opts.append({"text": "Пойдём со мной (помощь в бою)", "cb": func():
 			n.brain.r_of("player").gratitude = maxf(1.0, rel.gratitude)
