@@ -434,7 +434,14 @@ class H:
 		await close_ui()
 		var scr = w.ui.open("my_faction")
 		await wait(0.2)
-		ck("15) «Моя группировка» opens with the membership card", scr != null and w.ui.top_name() == "my_faction")
+		var txt := ""
+		if scr != null:
+			for nd in scr.find_children("*", "", true, false):
+				if nd is Label or nd is RichTextLabel:
+					txt += str(nd.text) + "\n"
+				elif nd is Button:
+					txt += str(nd.text) + "\n"
+		ck("15) «Моя группировка» opens with the membership card", scr != null and w.ui.top_name() == "my_faction" and DBEras.faction(fid).name in txt and fs.rank_name(fid) in txt and "Покинуть организацию" in txt and "Удерживаемые точки" in txt, txt.substr(0, 160).replace("\n", " | "))
 		await close_ui()
 		# ---------------------------------------------------------- 14. save + old save
 		var ok_save: bool = SaveSys.save_game()

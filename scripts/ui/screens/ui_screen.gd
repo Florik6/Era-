@@ -109,6 +109,8 @@ func world_sys(sys_name: String):
 	if Game.world == null or not is_instance_valid(Game.world):
 		return null
 	var s = Game.world.get(sys_name)
+	if s == null and Game.world.has_method("sys"):
+		s = Game.world.sys(sys_name)       # optional subsystems live in world.ext
 	return s
 
 func call_sys(sys_name: String, method: String, call_args: Array = [], default = null):

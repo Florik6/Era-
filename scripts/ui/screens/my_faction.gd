@@ -29,6 +29,36 @@ func refresh() -> void:
 		_not_member(fs, fo)
 	else:
 		_member(fs, fo, fid)
+	_territory()
+
+## Held control points (limit 2 + rank) — each can be given up to free a slot.
+func _territory() -> void:
+	var tr = world_sys("territory")
+	if tr == null:
+		return
+	var hs: Array = tr.held()
+	var p := UITheme.panel(Color(0.05, 0.06, 0.05, 0.92), Color(0.35, 0.7, 0.4), 10, 12)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	p.add_child(vb)
+	var st: Dictionary = tr.d.get("stats", {})
+	vb.add_child(UITheme.label("Удерживаемые точки: %d/%d" % [hs.size(), tr.limit()], 20, Color(0.6, 1.0, 0.65)))
+	vb.add_child(UITheme.label("Захвачено %d · удержано при атаках %d · потеряно %d" % [int(st.get("captured", 0)), int(st.get("defended", 0)), int(st.get("lost", 0))], 15, UITheme.TEXT_DIM))
+	if hs.is_empty():
+		vb.add_child(UITheme.wrap_label("Нет точек. Захват: победите защитников, встаньте в круг, затем удержите точку против контратаки.", 15, UITheme.TEXT_DIM))
+	for pid in hs:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var h: Dictionary = tr.d.held.get(pid, {})
+		var l := UITheme.label("%s · следующая атака ≈ через %d мин" % [tr.point_name(pid), int(float(h.get("retake_t", 0.0)) / 60.0) + 1], 16, UITheme.TEXT)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		var id: String = pid
+		row.add_child(UITheme.button("Оставить", func():
+			tr.abandon(id)
+			refresh(), 48, 150))
+		vb.add_child(row)
+	_box.add_child(p)
 
 func _not_member(fs, fo) -> void:
 	_box.add_child(UITheme.title_label("Вы не состоите в организации", 26))

@@ -353,6 +353,9 @@ func _update_flag() -> void:
 		_label.text = "%s\n%s" % [data.get("name", ""), "Ваша" if o == "player" else DBEras.faction(o).get("name", "Ничья")]
 
 func _cp_tick(delta: float, d: float) -> void:
+	if Territory.inst != null and Territory.inst.world == world:
+		Territory.inst.tick_point(self, delta, d)      # defenders, hold phase, retakes, limit (FACTIONS & RIFTS §7)
+		return
 	var owner_f: String = world.factions.point_owner(data.id)
 	var mine: String = world.factions.member_of()
 	var claimer := mine if mine != "" else "player"
@@ -385,6 +388,9 @@ func _cp_tick(delta: float, d: float) -> void:
 					world.director.start_battle(owner_f, claimer if claimer != "player" else "", "cp", data.id, global_position))
 
 func _cp_info() -> void:
+	if Territory.inst != null and Territory.inst.world == world:
+		Territory.inst.info_dialog(self)
+		return
 	var o: String = world.factions.point_owner(data.id)
 	var t := "[b]%s[/b] (%s)\nВладелец: %s\n\nСтойте в круге без врагов рядом 8 секунд, чтобы захватить. Захваченные точки дают бонусы опыта, урона и защиты, а лидеру — доход." % [data.get("name", ""), data.data.get("cp_type", ""), "вы" if o == "player" else DBEras.faction(o).get("name", "никто")]
 	world.ui.open("dialog", {"title": "Контрольная точка", "text": t, "options": [{"text": "Понятно", "cb": func(): pass}]})

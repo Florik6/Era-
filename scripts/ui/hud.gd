@@ -33,6 +33,9 @@ var minimap: Control
 var touch: TouchControls
 var hints: Hints
 var event_lbl: Label
+var cap_box: VBoxContainer     # control point: defenders / capture / hold / retake progress
+var cap_lbl: Label
+var cap_bar: ProgressBar
 var _boss = null
 var _banner_t := 0.0
 var _banner_queue: Array = []
@@ -376,6 +379,20 @@ func _build_center() -> void:
 	boss_box.add_child(boss_lbl)
 	boss_bar = _bar(Color(0.8, 0.12, 0.1), 600, 16)
 	boss_box.add_child(boss_bar)
+	cap_box = VBoxContainer.new()
+	cap_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	cap_box.offset_left = -230
+	cap_box.offset_right = 230
+	cap_box.offset_top = 96
+	cap_box.visible = false
+	cap_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	safe.add_child(cap_box)
+	cap_lbl = _label(16, Color(0.9, 1.0, 0.85))
+	cap_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap_lbl.add_theme_constant_override("outline_size", 4)
+	cap_box.add_child(cap_lbl)
+	cap_bar = _bar(Color(0.45, 0.95, 0.5), 460, 10)
+	cap_box.add_child(cap_bar)
 	banner_box = VBoxContainer.new()
 	banner_box.set_anchors_preset(Control.PRESET_CENTER)
 	banner_box.offset_left = -420
@@ -561,6 +578,7 @@ func _process(delta: float) -> void:
 		boss_box.visible = false
 		if _boss != null and (not is_instance_valid(_boss) or _boss.is_dead):
 			_boss = null
+	_update_capture()
 	var low: float = 1.0 - pl.hp / maxf(1.0, pl.max_hp)
 	vignette.color.a = clampf((low - 0.6) * 0.8, 0.0, 0.35) * (0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.008))
 	if _banner_t > 0.0:
@@ -575,6 +593,20 @@ func _process(delta: float) -> void:
 			else:
 				var tw := banner_box.create_tween()
 				tw.tween_property(banner_box, "modulate:a", 0.0, 0.45)
+
+## Control point strip: what blocks the capture, its progress, the hold timer, a retake.
+func _update_capture() -> void:
+	var info: Dictionary = Territory.inst.hud_info() if Territory.inst != null and Territory.inst.world == Game.world else {}
+	cap_box.visible = not info.is_empty()
+	if info.is_empty():
+		return
+	cap_lbl.text = "%s · %s" % [info.name, info.text]
+	cap_lbl.modulate = info.col
+	var pr: float = float(info.progress)
+	cap_bar.visible = pr >= 0.0
+	cap_bar.max_value = 1.0
+	cap_bar.value = clampf(pr, 0.0, 1.0)
+	cap_bar.modulate = info.col
 
 func _update_objective(pl, delta: float) -> void:
 	var obj := ""
