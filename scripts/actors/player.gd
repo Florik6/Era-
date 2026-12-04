@@ -412,6 +412,9 @@ func use_item(item: Dictionary) -> bool:
 		return true
 	var eff: String = b.get("effect", "")
 	var ok := true
+	if eff in ["heal", "mana", "med"] and ChallengeRun.rule("no_potions"):
+		Events.notify.emit("Зелья запрещены правилами испытания", Color(1.0, 0.7, 0.4))
+		return false
 	match eff:
 		"med":
 			# medicine: in Hardcore it treats wounds (bleeding, infection, fractures…);

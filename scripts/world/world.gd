@@ -113,7 +113,8 @@ func _ready() -> void:
 			["hardcore", "res://scripts/sim/hardcore.gd"], ["housing", "res://scripts/world/housing.gd"],
 			["civic", "res://scripts/sim/civic_legends.gd"], ["magic_lore", "res://scripts/sim/magic_lore.gd"],
 			["beasts", "res://scripts/sim/beast_world.gd"], ["rivals", "res://scripts/sim/rivals.gd"],
-			["faction_ops", "res://scripts/sim/faction_ops.gd"], ["territory", "res://scripts/sim/territory.gd"]]:
+			["faction_ops", "res://scripts/sim/faction_ops.gd"], ["territory", "res://scripts/sim/territory.gd"],
+			["challenges", "res://scripts/sim/challenges.gd"]]:
 		if not spec[0] in DISABLED_SUBSYSTEMS:
 			_attach_optional(spec[0], spec[1])
 	cam = GameCamera.new()
@@ -466,6 +467,9 @@ func map_markers(minimap: bool = false) -> Array:
 	var fo = sys("faction_ops")
 	if fo and fo.has_method("markers"):
 		out.append_array(fo.markers())
+	var chs = sys("challenges")
+	if chs and chs.has_method("markers"):
+		out.append_array(chs.markers())
 	var tr = sys("tracking")
 	if tr:
 		for t in tr.active_trails():
@@ -565,6 +569,9 @@ func _populate_settlement(s: Dictionary) -> void:
 	# representatives of the era's organizations (joining, faction quests, promotion)
 	if FactionOps.inst != null and FactionOps.inst.world == self:
 		arr.append_array(FactionOps.inst.spawn_reps(s))
+	# the arbiter of rare trials (FACTIONS & RIFTS §11)
+	if Challenges.inst != null and Challenges.inst.world == self:
+		arr.append_array(Challenges.inst.spawn_arbiter(s))
 	settlement_npcs[s.id] = arr
 	if quests:
 		quests.on_settlement_visited(s)

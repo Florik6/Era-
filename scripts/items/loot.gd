@@ -186,7 +186,7 @@ func roll_chest(chest, actor) -> void:
 	for it in items:
 		spawn_drop(it, _scatter(chest.global_position))
 	spawn_drop({}, _scatter(chest.global_position), false, gold)
-	Events.chest_opened.emit(actor, chest)
+	# (Chest.interact already emitted chest_opened — a second emit double-counted quest chests)
 
 func drop_from_container(pos: Vector3, _kind: String) -> void:
 	if randf() < 0.12:

@@ -27,7 +27,7 @@ const PROMO := [
 	{"rep": 800, "quests": 6, "deed": "capture"},
 	{"rep": 1600, "quests": 10, "deed": "magister"},
 ]
-const DEED_TEXT := {"hero": "победить босса или покорить разлом", "capture": "захватить контрольную точку для организации", "magister": "пройти Испытание Магистра"}
+const DEED_TEXT := {"hero": "победить босса, покорить разлом или пройти испытание арбитра", "capture": "захватить контрольную точку для организации", "magister": "пройти Испытание Магистра"}
 const RANK_UNLOCKS := ["Задания и торговец организации", "+5% к урону и броне", "Снаряжение ветерана (подарок и редкие товары), скидка 15%",
 	"Командир: вызов отряда из 3 соратников", "Магистр: отряд из 5 соратников, доход с территорий, управление"]
 const SQUAD_CD := 420.0
@@ -393,7 +393,7 @@ func _on_quest_completed(q: Dictionary) -> void:
 func deed_ok(deed: String) -> bool:
 	match deed:
 		"": return true
-		"hero": return int(d.deeds.get("boss", 0)) + int(d.deeds.get("rift", 0)) > 0
+		"hero": return int(d.deeds.get("boss", 0)) + int(d.deeds.get("rift", 0)) + int(d.deeds.get("trial", 0)) > 0
 		"capture": return int(d.deeds.get("capture", 0)) > 0
 		"magister": return bool(d.deeds.get("magister", false))
 	return false

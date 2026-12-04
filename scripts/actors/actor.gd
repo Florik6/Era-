@@ -1151,6 +1151,9 @@ func use_ability(id: String, aim: Vector3 = Vector3.ZERO) -> bool:
 		if is_player:
 			Events.notify.emit("Безмолвие: умения недоступны", Color(0.7, 0.5, 1.0))
 		return false
+	if is_player and ChallengeRun.rule("no_magic") and (DBSkills.is_spell(id) or DBAbilities.is_new_spell(id)):
+		Events.notify.emit("Магия запрещена правилами испытания", Color(1.0, 0.7, 0.4))
+		return false
 	if id.begins_with("art_"):
 		ok = LegendaryArts.use(self, id, aim)
 	elif DBAbilities.has(id):

@@ -27,6 +27,7 @@ var _trap_nodes: Array = []
 var _theme := {}
 var anchors: Array = []
 var _retreat: Node3D = null
+var challenge: ChallengeRun = null      # a rare trial (FACTIONS & RIFTS §11) drives this arena
 
 ## Echo bosses: a rift copies a boss of its theme. Echoes never touch the
 ## real boss's world state (lair, escapes, unique reward).
@@ -45,6 +46,7 @@ const THEMES := {
 	"chronos_trial": {"title": "Суд Хроноса", "sub": "Докажите, что достойны новой эпохи.", "floor": Color(0.55, 0.48, 0.3), "top": Color(0.15, 0.1, 0.02), "hor": Color(0.9, 0.75, 0.4), "light": Color(1.0, 0.9, 0.7), "obst": "pillar", "enemies": [], "trap": "timeslow"},
 	"arena": {"title": "Арена", "sub": "Собирайте сферы, растите в силе, побеждайте соперников.", "floor": Color(0.5, 0.42, 0.3), "top": Color(0.3, 0.45, 0.75), "hor": Color(0.85, 0.8, 0.7), "light": Color(1.0, 0.95, 0.85), "obst": "pillar", "enemies": [], "trap": ""},
 	"trial_arena": {"title": "Испытания", "sub": "Волна за волной.", "floor": Color(0.45, 0.4, 0.38), "top": Color(0.2, 0.15, 0.25), "hor": Color(0.7, 0.55, 0.5), "light": Color(1.0, 0.85, 0.75), "obst": "pillar", "enemies": [], "trap": ""},
+	"challenge": {"title": "Испытание", "sub": "Арена со своими правилами.", "floor": Color(0.5, 0.42, 0.3), "top": Color(0.18, 0.12, 0.08), "hor": Color(0.85, 0.7, 0.45), "light": Color(1.0, 0.9, 0.75), "obst": "pillar", "enemies": [], "trap": ""},
 	"chronos_void": {"title": "Хроноподземелье", "sub": "Экспедиция сквозь разорванное время.", "floor": Color(0.22, 0.3, 0.38), "top": Color(0.03, 0.05, 0.1), "hor": Color(0.3, 0.55, 0.7), "light": Color(0.75, 0.9, 1.0), "obst": "crystal", "enemies": ["chrono_anomaly", "chrono_soldier", "wraith"], "trap": "timeslow"},
 }
 
@@ -62,6 +64,8 @@ func build(k: String, seed: int, offset: Vector3, era_i: int, o: Dictionary = {}
 	light = _theme.light
 	expedition = o.get("expedition", false)
 	radius = {"arena": 70.0, "trial_arena": 38.0, "dungeon": 26.0, "chronos_trial": 34.0, "distorted": 30.0, "chronos_void": 36.0}.get(k, 34.0)
+	if o.has("challenge"):
+		radius = float(Challenges.DEFS.get(str(o.challenge), {}).get("radius", 28.0))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	position = Vector3.ZERO
@@ -80,6 +84,11 @@ func build(k: String, seed: int, offset: Vector3, era_i: int, o: Dictionary = {}
 		_retreat.retreat = true
 		add_child(_retreat)
 		_retreat.global_position = center + Vector3(3.5, 0, radius * 0.7 + 2.0)
+	if o.has("challenge"):
+		challenge = ChallengeRun.new()
+		add_child(challenge)
+		challenge.setup(self, str(o.challenge))
+		challenge.start.call_deferred()
 	if k == "distorted" or o.has("boss"):
 		_spawn_traps(rng)
 		for i in 2:
@@ -198,7 +207,7 @@ func _process(delta: float) -> void:
 				var off: Vector3 = z.global_position - center
 				z.global_position = center + off.rotated(Vector3.UP, delta * 0.15)
 	_check_t += delta
-	if _check_t < 0.5 or done:
+	if _check_t < 0.5 or done or challenge != null:
 		return
 	_check_t = 0.0
 	if stage > 0 and (expedition or kind == "chronos_trial"):
@@ -362,7 +371,7 @@ func _complete() -> void:
 		Events.banner.emit("Разлом покорён", "Выход открыт. Сундук хранителя и добыча ждут вас.", Color(0.7, 1.0, 0.8))
 
 func on_boss_killed(_b) -> void:
-	if kind == "chronos_trial":
+	if kind == "chronos_trial" or challenge != null:
 		return
 	if not expedition:
 		done = true
@@ -376,6 +385,8 @@ func _open_exit() -> void:
 
 func finish_and_leave() -> void:
 	var w = Game.world
+	if challenge != null and is_instance_valid(challenge):
+		challenge.on_leave()
 	if expedition and done:
 		Chronicle.record("rift_cleared", [w.player], {"extra": {"rift": title}})
 		Profile.milestone("rift_clear")
@@ -407,6 +418,8 @@ func _trial_victory() -> void:
 			"options": [{"text": "Отправиться", "cb": func(): w.change_era(era + 1)}, {"text": "Позже (вернуться в мир)", "cb": func(): w.leave_dimension(true)}]}))
 
 func objective_text() -> String:
+	if challenge != null and is_instance_valid(challenge):
+		return challenge.objective_text()
 	if done:
 		return "[color=#9dffb0]Выход открыт — войдите в портал[/color]"
 	var alive := 0
@@ -475,6 +488,13 @@ class DimensionExit:
 	func interact(a) -> void:
 		if a.is_player and dim and is_instance_valid(dim):
 			if retreat and not dim.done:
+				var ch = dim.get("challenge")
+				if ch != null and is_instance_valid(ch):
+					Game.world.ui.open("dialog", {"title": "Сдаться?", "text": "Испытание будет засчитано как проваленное; попытка на сегодня потрачена.",
+						"options": [{"text": "Сдаться", "cb": func():
+							ch.on_leave()
+							Game.world.leave_dimension(false)}, {"text": "Продолжить бой", "cb": func(): pass}]})
+					return
 				Game.world.ui.open("dialog", {"title": "Отступить?", "text": "Портал вернёт вас к входу в разлом.\nДобытые предметы и опыт сохранятся, но награда хранителя будет потеряна, а разлом останется непокорённым.",
 					"options": [{"text": "Отступить", "cb": func(): Game.world.leave_dimension(false)}, {"text": "Остаться", "cb": func(): pass}]})
 				return
