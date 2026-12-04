@@ -221,6 +221,8 @@ class H:
 			await _higher_trial()
 		if only == "" or "rival" in only:
 			await _rival_return()
+		if only == "" or "ambush" in only:
+			await _ambush()
 		if only == "" or "cross" in only:
 			await _cross_era()
 		if only == "" or "logic" in only:
@@ -548,6 +550,129 @@ class H:
 		ck("…and he does not pop up again at once (no endless return)", int(Rivals.stats.encounters) == enc1)
 
 	# ------------------------------------------------------------------ §34 logic checks
+	func kill(a, by) -> void:
+		if a == null or not is_instance_valid(a) or a.is_dead:
+			return
+		a.statuses.erase("invuln")
+		a.blocking = false
+		a.hp = 1.0
+		a.take_damage({"amount": 99999.0, "src": by, "dtype": "slash", "melee": true, "knock": 0.0, "status": {}})
+		if not a.is_dead:
+			a.die(by)
+
+	func flat(v: Vector3) -> Vector3:
+		return Vector3(v.x, 0, v.z)
+
+	# ------------------------------------------------------------------ §10 / 34.8 a prepared ambush
+	func _ambush() -> void:
+		await quiet()
+		var W := wild_point(300.0)
+		put(W)
+		await wait(1.0)
+		await quiet()
+		# the plan itself
+		var ids: Array = ["merc_soldier", "gang_shooter"]
+		var P: Dictionary = wm.cores.build_ambush_plan(W, 0.0, true, ids, "counter")
+		var both := false
+		var melee_far := 0.0
+		var ranged_near := 999.0
+		for i in P.slots.size():
+			var oi: Vector3 = flat(P.slots[i].pos - W)
+			for j in range(i + 1, P.slots.size()):
+				if oi.dot(flat(P.slots[j].pos - W)) < 0.0:
+					both = true
+			if str(P.slots[i].role) == "ranged":
+				ranged_near = minf(ranged_near, oi.length())
+			elif str(P.slots[i].role) == "melee":
+				melee_far = maxf(melee_far, oi.length())
+		ck("34.8) an ambush is a plan: reason, place, a leader, half shooters against a magic hero, a spring radius, a retreat rule",
+			str(P.reason) != "" and str(P.slots[0].role) == "leader" and is_equal_approx(float(P.ranged_share), 0.5) and float(P.spring_r) > 0.0 and str(P.retreat) != "",
+			"%s, %d men, shooters %.2f, spring %.0f m, retreat «%s»" % [str(P.reason), int(P.n), float(P.ranged_share), float(P.spring_r), str(P.retreat)])
+		ck("…an arc on both sides of the kill zone, shooters further back than the blades", both and ranged_near > melee_far, "blades ≤ %.1f m, shooters ≥ %.1f m" % [melee_far, ranged_near])
+		var P2: Dictionary = wm.cores.build_ambush_plan(W, 5.0, true, ids, "counter")
+		var P3: Dictionary = wm.cores.build_ambush_plan(W, 0.0, false, ids, "counter")
+		ck("…the leader calls it off when the hero is known to be far too strong; fewer shooters against a swordsman", bool(P2.abort) and not bool(P.abort) and float(P3.ranged_share) < float(P.ranged_share))
+		# live: a «meeting» that is a trap
+		var ev: Dictionary = wm.start_scenario("x78", true)
+		var got := await wait_dialog(30.0)
+		if got:
+			await choose("Согласиться")
+		await wait(0.5)
+		var L: Dictionary = wm.cores.live.get(str(ev.get("id", "")), {})
+		var acts: Array = L.get("actors", [])
+		var hidden := 0
+		for a in acts:
+			if is_instance_valid(a) and a.statuses.has("stealth"):
+				hidden += 1
+		var place: Vector3 = L.get("place", Vector3.INF)
+		var qd: float = flat(place - pl.global_position).length() if place != Vector3.INF else -1.0
+		ck("…accepting the «meeting» sets it up: men hidden at the place, a quest to go there", str(L.get("state", "")) == "set" and acts.size() >= 4 and hidden == acts.size() and str(ev.get("qid", "")) != "",
+			"state %s, %d men, %d hidden, place %d m away" % [str(L.get("state", "-")), acts.size(), hidden, roundi(qd)])
+		if acts.is_empty():
+			return
+		await wait(3.0)
+		var moved := 0
+		var hot := 0
+		for a in acts:
+			if is_instance_valid(a) and not a.is_dead:
+				if flat(a.global_position - a.home).length() > 3.0:
+					moved += 1
+				if a.get("brain") != null and str(a.brain.get("goal")) == "fight":
+					hot += 1
+		var mv_d: Array = []
+		for a in acts:
+			if is_instance_valid(a) and not a.is_dead:
+				mv_d.append("%.1f/%s/%.1f/tt%.0f/lod%d" % [flat(a.global_position - a.home).length(), str(a.brain.get("goal")), absf(a.global_position.y - a.home.y), float(a.brain.think_t), int(a.lod_tier)])
+		ck("…while the hero is far, they wait hidden in place (nobody runs at him)", moved == 0 and hot == 0 and str(L.state) == "set", "moved %d, fighting %d %s" % [moved, hot, str(mv_d)])
+		# the hero walks into the kill zone
+		var dir: Vector3 = flat(pl.global_position - place).normalized()
+		if dir.length() < 0.5:
+			dir = Vector3(1, 0, 0)
+		put(place + dir * 11.0)
+		var t := 0.0
+		while str(L.state) == "set" and t < 8.0:
+			calm()
+			await wait(0.25)
+			t += 0.25
+		var fighting := 0
+		t = 0.0
+		while t < 6.0:
+			fighting = 0
+			for a in acts:
+				if is_instance_valid(a) and not a.is_dead and not a.statuses.has("stealth") and a.get("brain") != null and str(a.brain.get("goal")) == "fight" and a.brain.get("target") == pl:
+					fighting += 1
+			if fighting >= acts.size() - 1:
+				break
+			await wait(0.25)
+			t += 0.25
+		ck("…walking in springs it: they drop their cover and attack together", str(L.state) == "sprung" and fighting >= maxi(3, acts.size() - 1), "state %s, %d of %d fight the hero" % [str(L.state), fighting, acts.size()])
+		# the retreat rule: the commander falls → the line breaks
+		var gid := str(L.get("group", ""))
+		var gr: Dictionary = wm.cores.groups.get(gid, {})
+		var mb0: int = int(WMCores.stats.morale_break)
+		kill(L.get("leader"), pl)
+		t = 0.0
+		while int(WMCores.stats.morale_break) == mb0 and t < 6.0:
+			await wait(0.25)
+			t += 0.25
+		var broke := 0
+		var fierce := 0
+		for a in acts:
+			if is_instance_valid(a) and not a.is_dead:
+				if str(a.get_meta("wm_stance", "")) == "flee" or a.get("yielding") == true:
+					broke += 1
+				else:
+					fierce += 1
+		ck("…its own retreat rule: the commander fell — they fall back or give up (some may fight on)", not gr.is_empty() and bool(gr.get("broken", false)) and broke >= 1,
+			"group %s broken %s, fell back / gave up %d, fight on %d" % [gid, str(gr.get("broken", false)), broke, fierce])
+		for a in acts:
+			if is_instance_valid(a):
+				a.queue_free()
+		wm.cores.live.erase(str(ev.get("id", "")))
+		if str(ev.get("id", "")) != "":
+			wm._ev_finished(str(ev.id), "missed")
+		await quiet()
+
 	# ------------------------------------------------------------------ §15 a threat from another era
 	func _cross_era() -> void:
 		await quiet()

@@ -1471,7 +1471,7 @@ func plan_ambush(ev: Dictionary) -> bool:
 		e.apply_status("stealth", 999.0)
 		if e.rig:
 			e.rig.crouch = true
-		e.brain.think_t = 9999.0
+		e.brain.hold(9999.0)             # waits in place (an «idle» bot re-thinks after 2 s and wanders off)
 		e.home = slot.pos
 		if str(slot.role) == "ranged" and EraActivities.inst != null:
 			var re = world.sys("road_encounters")

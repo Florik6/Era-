@@ -609,13 +609,15 @@ func _start_ambush(e: Dictionary) -> void:
 			m.apply_status("stealth", 999.0)
 			if m.rig:
 				m.rig.crouch = true
-			m.brain.think_t = 9999.0
+			# «hold», not «idle»: an idle bot re-thinks after 2 s and wanders
+			# off to loot — the ambush used to scatter before the hero came
+			m.brain.hold(9999.0)
 	for i in 2:
 		var a = spawn_enemy(e, ids[0], _side(p, 14.0))
 		if a:
 			give_ranged(a)
 			a.apply_status("stealth", 999.0)
-			a.brain.think_t = 9999.0
+			a.brain.hold(9999.0)
 	e.data.sprung = false
 
 func _tick_ambush(e: Dictionary) -> void:

@@ -89,6 +89,10 @@ func setup(w) -> void:
 	world = w
 	inst = self
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+	# automated tests of other systems: no spontaneous scenarios (an NPC
+	# walking up opens a dialog, and a dialog pauses the game). Not set on a phone.
+	if OS.get_environment("ERA_WM_DIRECTOR") == "off":
+		director_on = false
 	g = Profile.world_mind
 	_defaults()
 	if Game.mode == "world":
