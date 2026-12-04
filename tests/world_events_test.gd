@@ -157,7 +157,14 @@ class H:
 		var php0: float = pl.hp
 		var inv0: int = pl.data.inv.items.size()
 		var sh0: int = pl.data.inv.count("chrono_shard")
+		# drops are counted as they appear: a bot or the hero's magnet may pick one up before the look
+		var born: Array = []
+		var on_child := func(n):
+			if n is ItemDrop:
+				born.append(str(n.item.get("base", "gold")))
+		w.fx_root.child_entered_tree.connect(on_child)
 		await wait(3.6)
+		w.fx_root.child_entered_tree.disconnect(on_child)
 		ck("meteor: the impact really damages whoever stands there", pl.hp < php0, "%.0f→%.0f" % [php0, pl.hp])
 		pl.apply_status("invuln", 999999.0)
 		var near_drops: Array = []
@@ -167,7 +174,7 @@ class H:
 		# the hero stands 3 m from the drops, so the magnet may already have pulled one into the bag
 		var picked: int = pl.data.inv.items.size() - inv0
 		var shard: bool = "chrono_shard" in near_drops or pl.data.inv.count("chrono_shard") > sh0
-		ck("…drops Chronos shards and loot", near_drops.size() + picked >= 2 and shard, "%s, picked up %d" % [str(near_drops), picked])
+		ck("…drops Chronos shards and loot", (near_drops.size() + picked >= 2 or born.size() >= 2) and (shard or "chrono_shard" in born), "%s, picked up %d, appeared %s" % [str(near_drops), picked, str(born)])
 		ck("…and a star elite climbs out", me.actors.size() >= 1 and is_instance_valid(me.actors[0]) and me.actors[0].elite)
 		for a in me.actors:
 			if is_instance_valid(a) and not a.is_dead:

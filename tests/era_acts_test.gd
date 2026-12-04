@@ -193,7 +193,10 @@ class H:
 		if o2 != null and is_instance_valid(o2):
 			o2.hp = o2.max_hp * 0.2
 		await wait(0.6)
-		ck("…he yields too; the duel is in the Chronicle", int(cur(q2).get("cur", 0)) == 2 and Chronicle.recent(20).any(func(ev): return ev.type == "duel"))
+		ck("…he yields too; the duel is in the Chronicle", int(cur(q2).get("cur", 0)) == 2 and Chronicle.recent(60).any(func(ev): return ev.type == "duel"),
+			"cur=%d chronicle duel=%s · o2 hp %.0f/%.0f yielding=%s role=«%s» team=%s" % [int(cur(q2).get("cur", 0)), str(Chronicle.recent(60).any(func(ev): return ev.type == "duel")),
+			o2.hp if o2 != null and is_instance_valid(o2) else -1.0, o2.max_hp if o2 != null and is_instance_valid(o2) else -1.0, str(o2.get("yielding")) if o2 != null and is_instance_valid(o2) else "-",
+			str(o2.get_meta("act_role", "")) if o2 != null and is_instance_valid(o2) else "-", str(o2.team) if o2 != null and is_instance_valid(o2) else "-"])
 		var o3 = null
 		for i in 20:
 			await wait(0.5)

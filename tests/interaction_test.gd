@@ -175,6 +175,10 @@ class Harness:
 		var r1: Dictionary = rifts[1]
 		var rp1 := Vector3(r1.pos.x, 0, r1.pos.y)
 		w.portal_block_until = 0
+		# a deep rift (Chronos) needs a Chronos key since FACTIONS & RIFTS §5 —
+		# carry one, so whichever kind this ring is the walk-through opens it
+		var keys0: int = pl.data.inv.count("chrono_key")
+		pl.data.inv.add(ItemDB.create("chrono_key", 0, 1))
 		await _go_near(rp1, Vector3(4.0, 0, 0))
 		for a in Game.actors_near(pl.global_position, 30.0):
 			if a != pl and a.kind != "boss":
@@ -188,7 +192,7 @@ class Harness:
 			await get_tree().physics_frame
 		pl.scripted_move = Vector3.ZERO
 		await wait(1.0)
-		ck("walking through the ring enters the rift", w.dimension != "")
+		ck("walking through the ring enters the rift", w.dimension != "", "%s, key used: %s" % [w.dimension, str(pl.data.inv.count("chrono_key") == keys0)])
 		# save while inside → saved position is the outside return point
 		SaveSys.save_game()
 		var sp = Game.world_state.get("player_pos")

@@ -75,8 +75,8 @@ func wants_rift(n) -> bool:
 	if n == null or not is_instance_valid(n) or n.is_dead or n.get("record") == null or not (n.record is Dictionary) or n.record.is_empty():
 		return false
 	var r: Dictionary = n.record
-	if in_rift(r) or n.has_meta("act_q") or n.get("hunting_player") or n.hp < n.max_hp * 0.7:
-		return false
+	if in_rift(r) or n.has_meta("act_q") or n.has_meta("act_rival") or n.has_meta("act_bot") or n.get("hunting_player") or n.hp < n.max_hp * 0.7:
+		return false      # busy with an activity (a rival hunt, the lists) — not leaving for a rift now
 	if n.get("brain") == null or n.brain.goal in ["fight", "flee"] or float(n.combat_t) < 5.0 or n.has_meta("escorting"):
 		return false
 	if not (str(r.get("archetype", "")) in BOLD or r.get("relic_hunter", false)):

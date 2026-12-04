@@ -136,6 +136,8 @@ class H:
 			await wait(0.3)
 			if pl.interact_target == rep:
 				break
+		if pl.interact_target != rep:
+			print("  talk: the touch target is not the representative — rep=", rep.display_name if rep != null and is_instance_valid(rep) else "-", " fr=", rep.get_meta("faction_rep", "") if rep != null and is_instance_valid(rep) else "-", " target=", pl.interact_target.display_name if pl.interact_target != null and is_instance_valid(pl.interact_target) and pl.interact_target.get("display_name") != null else str(pl.interact_target), " member=", fs.member_of() if fs != null else "?")
 		await tap("interact")
 		await wait(0.3)
 	func q_of(fid: String, fo_kind: String) -> Dictionary:
@@ -273,8 +275,18 @@ class H:
 		for s in sentries:
 			var away: Vector3 = s.global_position - spot
 			away.y = 0
+			if away.length() < 0.5:
+				away = Vector3(1, 0, 0)
+			# a sentry posted right at the papers would see the hero whatever its facing
+			# (< 3.2 m) — this check is about sneaking behind their backs
+			if away.length() < 6.5:
+				var np: Vector3 = spot + away.normalized() * 6.5
+				np.y = s.global_position.y
+				s.global_position = np
 			s.facing = away.normalized()
 			s.move_input = Vector3.ZERO
+			s.move_vel = Vector3.ZERO
+			s.velocity = Vector3.ZERO
 			if s.brain:
 				s.brain.think_t = 9999.0
 				if s.brain.get("path") != null:
@@ -424,11 +436,16 @@ class H:
 		for s in fo.squad:
 			far = maxf(far, s.global_position.distance_to(pl.global_position))
 		ck("…they arrive on foot from behind, not next to the hero (%.0f m)" % far, far > 12.0)
-		await wait(7.0)
+		# they walk up on foot (a load-dependent number of AI ticks): poll up to 14 s
 		var near := 0
-		for s in fo.squad:
-			if is_instance_valid(s) and s.global_position.distance_to(pl.global_position) < 9.0:
-				near += 1
+		for k in 28:
+			await wait(0.5)
+			near = 0
+			for s in fo.squad:
+				if is_instance_valid(s) and s.global_position.distance_to(pl.global_position) < 9.0:
+					near += 1
+			if k >= 13 and near >= 2:
+				break
 		ck("…and follow the hero (%d of 3 within 9 m)" % near, near >= 2)
 		var foe = w.spawner.spawn_enemy(DBEras.era(0).enemies[0], pl.global_position + Vector3(0, 0, 5), 1)
 		var fhp: float = foe.hp

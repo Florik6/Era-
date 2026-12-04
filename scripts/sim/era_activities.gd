@@ -469,6 +469,17 @@ func _clear_live(qid: String) -> void:
 			a.remove_meta("act_role")
 			if role == "duel" and not a.has_meta("act_bot"):
 				a.queue_free()
+		if a.has_meta("act_bot"):
+			# a local fighter whose bout was cut short goes back to its own side
+			a.team = str(a.get_meta("act_team", a.team))
+			a.hunting_player = false
+			a.aggro.erase(pl().actor_id if pl() != null else "")
+			a.remove_meta("act_bot")
+			a.remove_meta("act_q")
+	# the rival hunter is free again (escorts, rift ventures, the next hunt)
+	var rv = L.get("rival")
+	if rv != null and is_instance_valid(rv) and rv.has_meta("act_rival"):
+		rv.remove_meta("act_rival")
 	live.erase(qid)
 
 # ------------------------------------------------------------------ hunt
@@ -552,6 +563,8 @@ func _rival_hunter(q: Dictionary, t: Actor, L: Dictionary) -> void:
 			continue
 		if a.get("role") != "bot" or Game.is_enemy(a, pl()):
 			continue
+		if a.has_meta("act_q") or a.has_meta("act_rival") or a.has_meta("act_bot") or a.has_meta("venture_rift") or a.has_meta("escorting"):
+			continue      # already busy elsewhere
 		var rec: Dictionary = a.get("record") if a.get("record") is Dictionary else {}
 		if not (a.get("relic_hunter") == true or str(rec.get("archetype", "")) in ["hunter", "treasure", "ambitious"]):
 			continue

@@ -335,6 +335,12 @@ func _fight_score(e, my_pow: float, hostile: bool) -> float:
 		s -= float(pr.get("gratitude", 0.0)) * 1.2
 	if n.role in ["guard", "soldier"] and n.home != Vector3.ZERO and e.global_position.distance_to(n.home) > 45.0:
 		s -= 0.6
+	# a squad on a «follow» order stays with the hero: it fights what comes
+	# near (within ~14 m of the hero), but does not run off after foes far away
+	if n.role == "soldier" and n.squad.size() > 0 and str(n.squad.get("order", "")) == "follow":
+		var de: float = e.global_position.distance_to(n.squad.get("pos", n.global_position))
+		if de > 14.0:
+			s -= 2.0 + (de - 14.0) / 8.0
 	s -= d / 45.0
 	if e.get("yielding") == true:
 		s -= 2.0
