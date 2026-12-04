@@ -1058,6 +1058,18 @@ func _check_hunters() -> void:
 	for fid in world.factions.list():
 		if world.factions.rep(fid) <= -40.0:
 			hostile_fac = fid
+	# WORLD MIND owns the hunts on the hero: a real reason opens a contract
+	# with its stages, a named hunter and an interception by the rules (far,
+	# outside towns, never twice). Fame alone is not a reason any more.
+	if WorldMind.inst != null and WorldMind.inst.world == world and WorldMind.inst.hunt != null:
+		var wmh = WorldMind.inst.hunt
+		while not hunters_queue.is_empty():
+			var q: Dictionary = hunters_queue.pop_front()
+			wmh.open_contract("mercs", "revenge", "wd_revenge", str(q.get("faction", "")))
+		if hostile_fac != "" and randf() < 0.04 and float(cooldowns.get("hunters", 0.0)) < Game.game_time:
+			cooldowns["hunters"] = Game.game_time + 1.0
+			wmh.open_contract("mercs", "hostile_rep", "wd_hostile", hostile_fac)
+		return
 	if hunters_queue.is_empty() and (fame > 120.0 or hostile_fac != "") and randf() < 0.04 and float(cooldowns.get("hunters", 0.0)) < Game.game_time:
 		hunters_queue.append({"name": "Охотники за головами", "faction": hostile_fac})
 	if hunters_queue.is_empty() or events.size() >= 3:

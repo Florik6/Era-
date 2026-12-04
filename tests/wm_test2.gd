@@ -692,4 +692,27 @@ class H:
 		ck("34.17) no endless pursuers: active hunts are capped", wm.hunt.active_count() <= int(WMHunt.MAX_ACTIVE.get("on", 2)), "opened %d, active %d" % [opened, wm.hunt.active_count()])
 		for h in wm.hunt.active_list():
 			h.status = "done"
+		# the old «bounty hunters» path (avengers of a faction) no longer drops a squad at the hero:
+		# it opens a World Mind contract with its stages and interception rules
+		var ev_n0: int = w.director.events.size()
+		var near0: int = 0
+		for a in Game.actors_near(pl.global_position, 80.0):
+			if is_instance_valid(a) and not a.is_dead and str(a.get("role")) == "hunter":
+				near0 += 1
+		var fid0: String = str(DBEras.factions_of(Profile.current_era)[0])
+		w.director.queue_hunters("Мстители", fid0)
+		w.director._check_hunters()
+		var near1: int = 0
+		for a in Game.actors_near(pl.global_position, 80.0):
+			if is_instance_valid(a) and not a.is_dead and str(a.get("role")) == "hunter":
+				near1 += 1
+		var rv_h: Dictionary = {}
+		for h in wm.hunt.active_list():
+			if str(h.reason) == "revenge":
+				rv_h = h
+		ck("34.9/17) avengers of a faction come as a World Mind hunt (reason, stages), not as a squad dropped near the hero",
+			not rv_h.is_empty() and int(rv_h.stage) == 1 and near1 == near0 and w.director.events.size() == ev_n0,
+			"hunt %s stage %d, hunters near %d → %d, director events %d → %d" % [str(rv_h.get("id", "-")), int(rv_h.get("stage", 0)), near0, near1, ev_n0, w.director.events.size()])
+		for h in wm.hunt.active_list():
+			h.status = "done"
 		ck("34.12) the world remembers: consequences and scenario stats are kept", wm.g.cons.size() > 0 and wm.g.scen.size() > 0, "%d consequences" % wm.g.cons.size())
