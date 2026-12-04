@@ -401,7 +401,7 @@ class H:
 			for a in Game.actors_near(b.global_position, 60.0):
 				if not a.is_dead and a.has_meta("ritual_bound"):
 					bound_before += 1
-			var cc_ok := is_instance_valid(cc) and not cc.is_dead
+			var cc_ok: bool = is_instance_valid(cc) and not cc.is_dead
 			if cc_ok:
 				cc.take_damage({"amount": cc.max_hp * 2.0, "dtype": "slash", "src": pl, "melee": true})
 			else:

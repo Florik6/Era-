@@ -24,7 +24,8 @@ var _check_t := 0.0
 var _elapsed := 0.0
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	# taps go through: a tip never blocks the HUD cards or buttons under it
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_CENTER_TOP)
 	offset_left = -330
 	offset_right = 330
@@ -81,9 +82,10 @@ func _process(delta: float) -> void:
 			var tw := create_tween()
 			tw.tween_property(self, "modulate:a", 0.0, 0.35)
 			tw.tween_callback(func(): visible = false)
-	elif not _queue.is_empty() and not _cine_playing():
+	elif not _queue.is_empty() and not _cine_playing() and not _banner_busy():
 		var id: String = _queue.pop_front()
 		_label.text = "[color=#ffd36b]Подсказка:[/color] " + TIPS.get(id, id)
+		_fit_width()
 		visible = true
 		modulate.a = 0.0
 		var tw2 := create_tween()
@@ -113,6 +115,26 @@ func _process(delta: float) -> void:
 			show_tip("rift")
 		elif o is NPC and o.get("role") in ["villager", "trader"]:
 			show_tip("settlement")
+
+## Keeps the tip clear of the vitals (left) and the top-right column with its
+## cards: narrower on a 16:9 screen, full width on a 19.5:9 phone.
+func _fit_width() -> void:
+	var w: float = get_parent_area_size().x if get_parent() is Control else get_viewport_rect().size.x
+	var right: float = minf(w * 0.5 + 330.0, w - 460.0)     # the top-right column: cards + minimap
+	var left: float = maxf(w * 0.5 - 330.0, 400.0)          # the vitals and the toast feed
+	if right - left < 360.0:
+		left = right - 360.0
+	offset_left = left - w * 0.5
+	offset_right = right - w * 0.5
+	_label.custom_minimum_size = Vector2(right - left - 40.0, 0)
+	_label.add_theme_font_size_override("normal_font_size", 18 if right - left >= 520.0 else 16)
+	reset_size()
+
+## A centre banner (event, level, faction) is on screen: the tip waits for it,
+## so the top centre never stacks two panels at once on a small phone screen.
+func _banner_busy() -> bool:
+	var h = Game.world.get("hud") if Game.world != null else null
+	return h != null and float(h.get("_banner_t")) > 0.0
 
 func _cine_playing() -> bool:
 	var c = Game.world.sys("cinematic") if Game.world and Game.world.has_method("sys") else null

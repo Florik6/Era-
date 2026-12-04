@@ -199,6 +199,26 @@ class H:
 		await wait(0.4)
 		ck("a reputation change shows a notice", noted("Стальн") or noted("епутац") or noted("+15"), str(notes))
 		await shot("fr_02_rep_notice")
+		# a tutorial tip waits while a centre banner is on screen
+		await wait(3.2)
+		Profile.hints_shown.erase("night")
+		hud.hints._queue.clear()
+		hud.hints._t = 0.0
+		hud.hints.visible = false
+		Events.banner.emit("Проверка", "баннер в центре", Color(1, 1, 1))
+		await wait(0.1)
+		hud.hints.show_tip("night")
+		await wait(0.8)
+		var tip_during: bool = hud.hints.visible and "Наступила ночь" in hud.hints._label.text
+		var waited := false
+		for i in 24:
+			await wait(0.25)
+			if hud.hints.visible and "Наступила ночь" in hud.hints._label.text:
+				waited = true
+				break
+		ck("a tutorial tip waits for the centre banner, then shows", not tip_during and waited)
+		var hb: Rect2 = hud.hints.get_global_rect()
+		ck("…the tip lets taps through and does not cover the cards", hud.hints.mouse_filter == Control.MOUSE_FILTER_IGNORE and not hb.intersects(hud.fac_card.get_global_rect()) and not hb.intersects(hud.event_card.get_global_rect()), "tip %s card %s" % [str(hb), str(hud.fac_card.get_global_rect())])
 		# ---------------------------------------------------------- taps
 		await wait(1.5)
 		if jb != null:
