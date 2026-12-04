@@ -92,7 +92,7 @@ class H:
 		ck("a defender bot nearby joins the caravan's guard", e.data.get("bot_escort") == guard and guard.has_meta("escorting") and noted("присоединяется к охране каравана"), str(notes))
 		ck("…the cautious one does not", not timid.has_meta("escorting"))
 		var far := 0.0
-		await wait(2.0)           # it walks up to the merchant first
+		await wait(3.5)           # it walks up to the merchant first (it starts ~10 m away; the join tick is once a second)
 		for i in 8:
 			await wait(0.5)
 			far = maxf(far, guard.global_position.distance_to(leader.global_position))
@@ -126,7 +126,9 @@ class H:
 			await wait(0.25)
 			if e.data.get("bot_escort") != null:
 				break
-		ck("…healed, it takes the post again", e.data.get("bot_escort") == guard)
+		ck("…healed, it takes the post again", e.data.get("bot_escort") == guard,
+			"wants=%s goal=%s hp=%.0f/%.0f metas=%s active=%s d=%.1f" % [str(bv.wants_escort(guard)), str(guard.brain.goal), guard.hp, guard.max_hp, str(guard.get_meta_list()),
+			str(w.sim.active.values().has(guard)), guard.global_position.distance_to(leader.global_position)])
 		# arrival
 		var r: Dictionary = guard.record
 		var xp0: int = int(guard.data.xp)

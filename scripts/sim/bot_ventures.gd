@@ -239,15 +239,25 @@ func _guard(e: Dictionary, g, leader) -> void:
 		if world.player.global_position.distance_to(g.global_position) < 80.0:
 			Events.notify.emit("%s тяжело ранен(а) и отходит от каравана." % g.display_name, Color(1.0, 0.7, 0.4))
 		return
+	var threat := false
 	for a in Game.actors_near(leader.global_position, 14.0):
 		if is_instance_valid(a) and not a.is_dead and a != g and Game.is_enemy(leader, a):
 			g.add_aggro(a, 30.0)
+			threat = true
 	if g.brain.goal == "fight":
 		return
+	if threat:
+		g.brain.think_t = 0.0      # someone is on the merchant: decide now, do not walk on
+		return
+	# keep pace: aim where the merchant will be in a second (this runs once a
+	# second; a point taken where he stands now is already behind him). A short
+	# errand keeps the bot thinking, so it still notices an attack on the way.
 	var side: Vector3 = Vector3(2.5, 0, -1.5)
-	var dest: Vector3 = leader.global_position + side
-	if g.global_position.distance_to(dest) > 3.0:
-		g.brain.walk_to(dest, 4.0)
+	var lv: Vector3 = leader.velocity if leader.get("velocity") is Vector3 else Vector3.ZERO
+	lv.y = 0.0
+	var dest: Vector3 = leader.global_position + side + lv
+	if g.global_position.distance_to(dest) > 2.0:
+		g.brain.walk_to(dest, 1.2)
 
 func _release(g) -> void:
 	if g == null or not is_instance_valid(g):

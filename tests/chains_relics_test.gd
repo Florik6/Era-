@@ -270,8 +270,11 @@ class H:
 		for it in pl.data.inv.items:
 			if it.get("base", "") == stolen.base:
 				back = true
-		ck("…bought back: the cargo is ours, the quest is done", back and pl.data.gold < g1 and q.state == "done",
-			"bought=%s back=%s gold %d→%d price=%d state=%s base=%s" % [str(bb_ok), str(back), g1, pl.data.gold, price_bb, str(q.state), str(stolen.get("base", "-"))])
+		# the price is paid and the finished quest pays its own reward in the same
+		# step, so the purse is g1 − price + reward (it may well grow)
+		var g_expect: int = g1 - price_bb + int(q.get("reward", {}).get("gold", 0))
+		ck("…bought back: the cargo is ours, the quest is done", bb_ok and back and pl.data.gold == g_expect and q.state == "done",
+			"bought=%s back=%s gold %d→%d (expected %d: price %d, reward %d) state=%s base=%s" % [str(bb_ok), str(back), g1, pl.data.gold, g_expect, price_bb, int(q.get("reward", {}).get("gold", 0)), str(q.state), str(stolen.get("base", "-"))])
 		# ---------------------------------------------------------- 8. fence threatened → thugs
 		put(wild())
 		await wait(0.6)

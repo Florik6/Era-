@@ -96,6 +96,12 @@ func _place(a: Node3D, pos: Vector3) -> void:
 	a.global_position = pos
 	if a.has_method("reset_physics_interpolation"):
 		a.reset_physics_interpolation()
+	# file the newcomer at its real place right away: until its first physics
+	# tick it sat in the grid under the spot it was added at, and anything that
+	# looked for actors in the same frame (a rival hunter, an escort, a duel
+	# entrant) could not see it
+	if a is Actor:
+		Game.grid.update(a, a.global_position, "actor")
 
 func _rand_look(rng: RandomNumberGenerator, female: bool) -> Dictionary:
 	return {"build": "normal", "skin": rng.randi() % 5, "hair": rng.randi() % 5, "hair_color": rng.randi() % 6,
