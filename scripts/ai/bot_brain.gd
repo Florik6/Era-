@@ -233,6 +233,11 @@ func _think() -> void:
 	# one that chose to talk, watch or stay away does not start the fight
 	var committed: bool = n.has_meta("wm_commit_until") and Time.get_ticks_msec() < int(n.get_meta("wm_commit_until"))
 	var wm_stance: String = str(n.get_meta("wm_stance", ""))
+	# a gang that decided to attack keeps the hero in mind past normal sight (they came FOR him)
+	var hero = Game.player
+	if committed and hero != null and is_instance_valid(hero) and not hero.is_dead and not enemies.has(hero) and not hero.statuses.has("stealth"):
+		if Game.is_enemy(n, hero) and n.global_position.distance_to(hero.global_position) < 45.0:
+			enemies.append(hero)
 	if wm_stance == "flee" and Game.player != null and is_instance_valid(Game.player) and not Game.player.is_dead:
 		if n.global_position.distance_to(Game.player.global_position) < 40.0:
 			threat = Game.player
@@ -312,7 +317,8 @@ func _think() -> void:
 					best_goal = "fight"
 					best_t = pt
 					n.add_aggro(pt, 20.0)
-	if best_goal == "idle" or best_s < 0.8:
+	# a committed fighter does not wander off to pick up orbs or loot mid-fight
+	if (best_goal == "idle" or best_s < 0.8) and not (committed and best_goal == "fight"):
 		var alt := _peaceful_goal(hp_f)
 		if alt.s > best_s:
 			best_s = alt.s

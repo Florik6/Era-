@@ -82,6 +82,7 @@ var cores                     # WMCores
 var hunt                      # WMHunt
 var divine                    # WMDivine
 var forced_ctx := {}          # tests can pin context keys
+var director_on := true       # tests drive scenarios by hand
 
 # =================================================================== setup
 func setup(w) -> void:
@@ -272,7 +273,7 @@ func _observe() -> void:
 
 func _pending_interest() -> bool:
 	for ev in events:
-		if str(ev.state) in ["approach", "offer", "omen"]:
+		if str(ev.state) in ["approach", "offer", "omen", "linger"]:
 			return true
 	return false
 
@@ -771,8 +772,12 @@ func gap() -> float:
 	return float(GAP.get(setting("wm_events", "balanced"), 170.0))
 
 func director_tick() -> void:
-	if events.size() > 0:
-		return          # one World Mind matter at a time
+	if not director_on:
+		return
+	# one conversation at a time; at most two running matters (a prepared
+	# trial may wait for days — it must not freeze the world)
+	if _pending_interest() or events.size() >= 2:
+		return
 	var b := busy_reason()
 	if b != "":
 		return
@@ -871,6 +876,9 @@ func _approach(ev: Dictionary) -> void:
 			continue
 		if a.has_meta("talk_cb") or a.get("record") is Dictionary and not a.record.is_empty():
 			continue
+		# actors owned by another scene (road encounters, world events, wounded, story leaders) are not borrowed
+		if a.has_meta("renc") or a.has_meta("ev2") or a.has_meta("leaves") or a.has_meta("wounded") or a.has_meta("story_leader") or a.has_meta("wm_group"):
+			continue
 		npc = a
 		break
 	if npc == null:
@@ -890,6 +898,8 @@ func _spawn_initiator(s: Dictionary, w: Dictionary):
 	if world.get("cam") != null:
 		dir = Vector3(sin(world.cam.yaw), 0, cos(world.cam.yaw))
 	var pos: Vector3 = p.global_position + dir.rotated(Vector3.UP, randf_range(-0.6, 0.6)) * APPROACH_SPAWN
+	if cores != null and not cores.in_bounds(pos):
+		pos = p.global_position - dir * APPROACH_SPAWN       # the map ends ahead: he comes from behind the hero's back road
 	if world.terrain and world.terrain.has_method("force_load_around"):
 		world.terrain.force_load_around(pos)
 	pos.y = world.ground_height(pos)
@@ -927,6 +937,15 @@ func _tick_events(dt: float) -> void:
 				var npc = ev.npc
 				if npc == null or not is_instance_valid(npc) or npc.is_dead:
 					_ev_finished(str(ev.id), "missed")
+					continue
+				if npc.get("brain") == null or not npc.brain.has_method("walk_to"):
+					# another system took the initiator over (froze it for its own scene): find someone else
+					npc.remove_meta("wm_ev")
+					ev.repick = int(ev.get("repick", 0)) + 1
+					if int(ev.repick) > 2:
+						_refused(ev, "missed")
+					else:
+						_approach(ev)
 					continue
 				var d: float = npc.global_position.distance_to(p.global_position)
 				if d > 75.0:
@@ -1146,7 +1165,8 @@ func suggest_other(id: String) -> void:
 	var npc = ev.npc
 	if npc != null and is_instance_valid(npc):
 		VFX.text(npc.global_position + Vector3(0, 2.4, 0), "Хорошо, поговорю с %s." % other.display_name, Color(0.9, 0.9, 0.7), 0.8)
-		npc.brain.walk_to(other.global_position, 30.0)
+		if npc.get("brain") != null:
+			npc.brain.walk_to(other.global_position, 30.0)
 		npc.remove_meta("wm_ev")
 	if other.get("brain") != null and other.brain.has_method("walk_to"):
 		other.brain.walk_to(npc.global_position if npc != null and is_instance_valid(npc) else other.global_position, 12.0)
@@ -1157,6 +1177,12 @@ func _refused(ev: Dictionary, how: String) -> void:
 	if ev.is_empty():
 		return
 	var s := DBWorldMind.scen(str(ev.sid))
+	if s.is_empty():
+		# a spontaneous matter (a gang that wanted to talk): it just ends
+		if ev.npc != null and is_instance_valid(ev.npc) and str(ev.get("group", "")) != "" and cores != null:
+			cores._group_stance(str(ev.group), "leave")
+		_ev_finished(str(ev.id), how)
+		return
 	if how == "missed":
 		stats.missed += 1
 	else:

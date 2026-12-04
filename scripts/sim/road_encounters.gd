@@ -309,6 +309,7 @@ func spawn_npc(e: Dictionary, role: String, pos: Vector3, nm: String = "", owner
 	if nm != "":
 		n.display_name = nm
 	n.dialog_kind = ""
+	n.set_meta("renc", str(e.get("id", "")))      # owned by this encounter (World Mind won't borrow it)
 	e.actors.append(n)
 	return n
 
@@ -318,6 +319,7 @@ func spawn_record_bot(e: Dictionary, nm: String, pos: Vector3, extra: Dictionary
 	var n = world.spawner.spawn_bot(rec, pos)
 	if n:
 		world.sim.active[rec.id] = n
+		n.set_meta("renc", str(e.get("id", "")))
 		e.actors.append(n)
 	return n
 

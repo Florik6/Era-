@@ -67,14 +67,27 @@ func _cam_dir() -> Vector3:
 		return Vector3(sin(world.cam.yaw), 0, cos(world.cam.yaw))
 	return Vector3(0, 0, 1)
 
-## A spot in the wild (not inside a town) at a distance from `from`.
+## Inside the playable map (the world ends at ±world_half).
+func in_bounds(p: Vector3, margin := 40.0) -> bool:
+	var half = world.get("world_half")
+	if half == null:
+		return true
+	var lim: float = float(half) - margin
+	return absf(p.x) <= lim and absf(p.z) <= lim
+
+## A spot in the wild (not inside a town, inside the map) at a distance from `from`.
 func wild_spot(from: Vector3, rmin: float, rmax: float) -> Vector3:
-	for i in 12:
+	for i in 16:
 		var a := randf() * TAU
 		var p := from + Vector3(cos(a), 0, sin(a)) * randf_range(rmin, rmax)
+		if not in_bounds(p):
+			continue
 		if CityPeace.inst == null or CityPeace.inst.city_at(p, 25.0) == null:
 			return _ground(p)
-	return _ground(from + Vector3(rmax, 0, 0))
+	# at the edge of the map: towards its centre
+	var to_c := Vector3(-from.x, 0, -from.z)
+	to_c = to_c.normalized() if to_c.length() > 1.0 else Vector3(1, 0, 0)
+	return _ground(from + to_c * rmax)
 
 func _poi(from: Vector3, kind: String, maxd: float) -> Vector3:
 	if EraActivities.inst != null and EraActivities.inst.world == world:
@@ -464,7 +477,7 @@ func _tick_watch(id: String, L: Dictionary, dt: float) -> void:
 		if not ev.is_empty():
 			wm._ev_finished(id, "failed")
 		return
-	if str(ev.state) != "watch":
+	if str(ev.state) != "watch" or npc.get("brain") == null:
 		return
 	L.t = float(L.t) + dt
 	var p: Vector3 = pl().global_position
@@ -585,7 +598,7 @@ func start_parley(ev: Dictionary, members: Array = []) -> void:
 	for m in grp:
 		m.aggro.erase("player")
 		m.aggro.erase(pl().actor_id)
-		if m != leader:
+		if m != leader and m.get("brain") != null:
 			m.brain.walk_to(pl().global_position + (m.global_position - pl().global_position).normalized() * 9.0, 4.0)
 	stats.parley += 1
 	VFX.text(leader.global_position + Vector3(0, 2.4, 0), "Стой! Поговорим!", Color(1.0, 0.7, 0.5), 1.0)
@@ -713,11 +726,19 @@ func _new_group(members: Array, stance: String) -> String:
 			best = lv
 			leader = m
 	groups[gid] = {"members": members, "leader": leader, "stance": stance, "t": 0.0, "n0": members.size(), "lost": 0, "leader_down": false, "broken": false}
+	var p = pl()
 	for m in members:
 		m.set_meta("wm_group", gid)
 		m.set_meta("wm_stance", stance)
 		if stance == "commit":
 			m.set_meta("wm_commit_until", Time.get_ticks_msec() + int(COMMIT_SECS * 1000.0))
+		elif p != null and m.last_attacker != p:
+			# they decided not to fight: the first glance's grudge is dropped
+			m.aggro.erase(p.actor_id)
+			if m.get("brain") != null and m.brain.get("target") == p:
+				m.brain.target = null
+				m.brain.goal = "idle"
+				m.brain.think_t = 0.0
 	return gid
 
 func _group_stance(gid: String, stance: String) -> void:
@@ -818,7 +839,7 @@ func decide_group(members: Array, forced_know := -1.0) -> String:
 				VFX.text(leader.global_position + Vector3(0, 2.4, 0), ["Да плевать, кто ты!", "Сейчас проверим, какой ты герой!"][randi() % 2], Color(1.0, 0.5, 0.4), 0.9)
 			_new_group(members, "commit")
 		"parley":
-			if wm.events.is_empty() and know >= 2.5:
+			if not wm._pending_interest() and wm.hunt.live.is_empty() and not climax_live() and wm.world.ui.top_name() == "" and know >= 2.5:
 				var ev := {"id": Game.new_uid("wm"), "sid": "_parley", "state": "approach", "t": 0.0, "npc": null, "data": {}, "far_t": 0.0, "wait_t": 0.0}
 				wm.events.append(ev)
 				start_parley(ev, members)
@@ -841,7 +862,7 @@ func _groups_tick() -> void:
 		gr.t = float(gr.t) + 1.0
 		var alive: Array = []
 		for m in gr.members:
-			if is_instance_valid(m) and not m.is_dead:
+			if is_instance_valid(m) and not m.is_dead and m.get("brain") != null:     # a frozen member (scene-owned) sits this out
 				alive.append(m)
 		if alive.is_empty() or float(gr.t) > 240.0:
 			groups.erase(gid)
@@ -1397,7 +1418,7 @@ func _tick_ally(id: String, L: Dictionary, dt: float) -> void:
 		if is_instance_valid(a) and not a.is_dead and a != b and Game.is_enemy(p, a) and a.get("yielding") != true:
 			b.add_aggro(a, 20.0)
 			threat = true
-	if b.brain.goal == "fight":
+	if b.get("brain") == null or b.brain.goal == "fight":
 		return
 	if threat:
 		b.brain.think_t = 0.0

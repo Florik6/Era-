@@ -175,6 +175,31 @@ func open_cross(sid: String) -> bool:
 	_note(h, "След силы героя виден сквозь эпохи.")
 	return true
 
+## Deeds that can become a REASON for a hunt (§8) — strength alone is not one.
+##   crime  — innocents killed: the town's faction puts a price on the hero;
+##   leader — repeated humiliating victories over the era's great foes draw
+##            duelists who want that fame for themselves.
+func on_deed(kind: String, at: Vector3) -> void:
+	if not wm.g.has("deed_n"):
+		wm.g["deed_n"] = {}
+	var dc: Dictionary = wm.g.deed_n
+	dc[kind] = int(dc.get(kind, 0)) + 1
+	if setting() == "off" or Game.game_time - float(wm.g.get("hunt_last", -99.0)) < 1.5:
+		return
+	var c: Dictionary = wm.context()
+	match kind:
+		"crime":
+			if int(dc.crime) >= 2:
+				var owner := ""
+				var near: Array = wm._nearest_settlements(at, 1)
+				if not near.is_empty() and world.factions:
+					owner = world.factions.settlement_owner(str(near[0][1].id))
+				if can_contract("mercs", c).ok and open_contract("mercs", "hostile_rep", "crime", owner):
+					dc.crime = 0
+		"leader":
+			if int(dc.leader) >= 3 and can_contract("duelist", c).ok and open_contract("duelist", "leader", "leader"):
+				dc.leader = 0
+
 func _note(h: Dictionary, t: String) -> void:
 	h.notes.append({"day": snappedf(Game.game_time, 0.01), "stage": int(h.stage), "text": t})
 	while h.notes.size() > 14:
@@ -286,12 +311,17 @@ func _travel(h: Dictionary) -> void:
 	h.last_step = now
 	var tgt := Vector2(pl().global_position.x, pl().global_position.z)
 	var tr: Array = Rivals.meta().trail
-	if bool(h.get("cross", false)):
-		tgt = tgt                          # a temporal hunter follows the trace itself
-	elif not tr.is_empty() and _dist_to_hero(h) > 1200.0:
-		var last: Dictionary = tr.back()
-		tgt = Vector2(float(last.x), float(last.z))   # the last place the hero was SEEN
 	var cur := Vector2(float(h.pos[0]), float(h.pos[1]))
+	if not bool(h.get("cross", false)) and not tr.is_empty() and _dist_to_hero(h) > 1200.0:
+		var last: Dictionary = tr.back()
+		var seen := Vector2(float(last.x), float(last.z))   # the last place the hero was SEEN
+		# once there, the hunter asks around and picks up the fresh trail
+		if cur.distance_to(seen) > 60.0 and not bool(h.get("at_seen", false)):
+			tgt = seen
+		else:
+			if not bool(h.get("at_seen", false)):
+				h.at_seen = true
+				_note(h, "На месте, где героя видели в последний раз, охотник расспросил людей и взял свежий след.")
 	var speed: float = TRAVEL_M_PER_DAY * (3.0 if bool(h.get("cross", false)) else 1.0)
 	cur = cur.move_toward(tgt, speed * dt_days)
 	h.pos = [cur.x, cur.y]
@@ -309,7 +339,7 @@ func _try_intercept(h: Dictionary) -> void:
 		return
 	if live.has(str(h.id)) or _materialized_count() > 0:
 		return
-	if wm.busy_reason() != "" or wm.pace in ["climax", "danger"] or wm.since_climax < 90.0 or not wm.events.is_empty():
+	if wm.busy_reason() != "" or wm.pace in ["climax", "danger"] or wm.since_climax < 90.0 or wm._pending_interest():
 		return
 	if CityPeace.inst != null and CityPeace.inst.city_at(pl().global_position, 40.0) != null:
 		if not bool(h.get("waits", false)):
@@ -351,9 +381,11 @@ func _spawn_point(h: Dictionary) -> Vector3:
 	if dir.length() < 1.0:
 		dir = Vector3(1, 0, 0).rotated(Vector3.UP, randf() * TAU)
 	dir = dir.normalized()
-	for i in 10:
+	for i in 16:
 		var d2: Vector3 = dir.rotated(Vector3.UP, randf_range(-0.7, 0.7) * float(i) / 3.0)
 		var pos: Vector3 = p + d2 * randf_range(SPAWN_MIN + 5.0, SPAWN_MIN + 25.0)
+		if not wm.cores.in_bounds(pos):
+			continue
 		if CityPeace.inst != null and CityPeace.inst.city_at(pos, 20.0) != null:
 			continue
 		if world.terrain and world.terrain.has_method("force_load_around"):
