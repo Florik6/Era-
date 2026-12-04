@@ -73,6 +73,11 @@ class H:
 		if w.sys("events2"):
 			w.sys("events2").enabled = false
 		TimeFX.inst.set_base(1.0)
+		if OS.get_environment("BEASTS_ONLY") == "hc":
+			await _hardcore(w, pl)
+			print("BEASTS_DONE pass=%d fail=%d" % [pass_n, fail_n])
+			get_tree().quit()
+			return
 		await _data_checks()
 		await _gen_checks(w)
 		await _black_stone(w, pl)
@@ -672,7 +677,7 @@ class H:
 			types.append(inj.type)
 			if inj.type in ["cut", "stab"]:
 				cuts += 1
-		ck("Hardcore: claws and teeth cut", cuts >= 1, "dealt=%s types=%s wolf=%s team=%s can=%s dead=%s house=%s" % [str(dealt_w), str(types), str(wolf != null and is_instance_valid(wolf)),
+		ck("Hardcore: claws and teeth cut", cuts >= 1, "pdead=%s en=%s roots=%s/%s dealt=%s types=%s wolf=%s team=%s can=%s dead=%s house=%s" % [str(pl.is_dead), str(Game.is_enemy(wolf, pl)), str(Game._team_root(wolf)), str(Game._team_root(pl)), str(dealt_w), str(types), str(wolf != null and is_instance_valid(wolf)),
 			str(wolf.team) if wolf != null and is_instance_valid(wolf) else "-", str(Game.can_damage(wolf, pl)) if wolf != null and is_instance_valid(wolf) else "-",
 			str(wolf.is_dead) if wolf != null and is_instance_valid(wolf) else "-", str(Housing.blocks(wolf, pl)) if wolf != null and is_instance_valid(wolf) else "-"])
 		# real AI attacks: a wolf bites low, a giant strikes from above

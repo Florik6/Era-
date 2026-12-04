@@ -558,7 +558,11 @@ func _reveal(q: Dictionary, df: Dictionary, L: Dictionary) -> void:
 
 ## §12: a hunter bot nearby races the hero for the same quarry.
 func _rival_hunter(q: Dictionary, t: Actor, L: Dictionary) -> void:
-	for a in Game.actors_near(t.global_position, 160.0):
+	# the nearest free hunter: a far one may be streamed out by the simulation
+	# on its way, and the hunt would be left with a rival that no longer exists
+	var cands: Array = Game.actors_near(t.global_position, 160.0)
+	cands.sort_custom(func(x, y): return x.global_position.distance_squared_to(t.global_position) < y.global_position.distance_squared_to(t.global_position))
+	for a in cands:
 		if not is_instance_valid(a) or a.is_dead or a == pl() or a.get("brain") == null or not a.brain.has_method("walk_to"):
 			continue
 		if a.get("role") != "bot" or Game.is_enemy(a, pl()):
@@ -830,6 +834,10 @@ func _bot_entrant(q: Dictionary, spot: Vector3):
 		if not is_instance_valid(a) or a.is_dead or a.get("role") != "bot" or a.get("brain") == null or not a.brain.has_method("walk_to"):
 			continue
 		if Game.is_enemy(a, pl()) or a.has_meta("act_q") or a.get("hunting_player") or absi(int(a.level) - int(pl().level)) > 4:
+			continue
+		# a wounded fighter does not enter the lists: below the yield line (25 %)
+		# it would give up on its first step into the ring — a free win
+		if a.hp < a.max_hp * 0.7 or a.get("yielding") == true or a.has_meta("venture_rift") or a.has_meta("escorting"):
 			continue
 		return a
 	return null

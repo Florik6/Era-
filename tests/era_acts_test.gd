@@ -214,14 +214,17 @@ class H:
 		var s3 := spot(q3)
 		put(s3 + Vector3(1, 0, 1))
 		var o4 = null
-		for i in 30:
+		# a bot entrant first walks to the ring (up to 30 s by the rules, then it
+		# is replaced): the duel, and so the «left the ring» rule, starts after that
+		for i in 76:
 			await wait(0.5)
 			o4 = L(q3).get("opp")
 			if o4 != null and is_instance_valid(o4) and o4.team == "duel":
 				break
+		var o4_info: String = "opp=%s team=%s bot=%s" % [o4.display_name if o4 != null and is_instance_valid(o4) else "-", str(o4.team) if o4 != null and is_instance_valid(o4) else "-", str(o4.has_meta("act_bot")) if o4 != null and is_instance_valid(o4) else "-"]
 		put(s3 + Vector3(40, 0, 0))
 		await wait(8.0)
-		ck("3) a duel is lost when the hero leaves the ring", q3.state == "failed" and noted("покинули ристалище"))
+		ck("3) a duel is lost when the hero leaves the ring", q3.state == "failed" and noted("покинули ристалище"), "%s state=%s" % [o4_info, str(q3.state)])
 		era(0)
 		# ---------------------------------------------------------- 4. monster hunt: a rival hunter steals it
 		var q4: Dictionary = ea.start("monster_hunt")
@@ -318,7 +321,8 @@ class H:
 				near_ruin = true
 		put(s7)
 		await wait(0.6)
-		ck("7) relic search happens at real ruins, finds and guards there", near_ruin and objs_of(q7, "item").size() == 3 and L(q7).actors.size() > 0)
+		ck("7) relic search happens at real ruins, finds and guards there", near_ruin and objs_of(q7, "item").size() == 3 and L(q7).actors.size() > 0,
+			"ruin=%s items=%d guards=%d state=%s" % [str(near_ruin), objs_of(q7, "item").size(), L(q7).get("actors", []).size(), str(q7.get("state", "-"))])
 		use_all(q7, "item")
 		await wait(0.4)
 		ck("…all fragments picked: done", q7.state == "done")

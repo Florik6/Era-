@@ -263,13 +263,15 @@ class H:
 		ck("…his dialog: buy back / threaten / guards", w.ui.top_name() == "dialog")
 		await close_ui()
 		var g1: int = pl.data.gold
-		qc.buy_back(q, fence)
+		var price_bb: int = qc.fence_price(q)
+		var bb_ok: bool = qc.buy_back(q, fence)
 		await wait(0.3)
 		var back := false
 		for it in pl.data.inv.items:
 			if it.get("base", "") == stolen.base:
 				back = true
-		ck("…bought back: the cargo is ours, the quest is done", back and pl.data.gold < g1 and q.state == "done")
+		ck("…bought back: the cargo is ours, the quest is done", back and pl.data.gold < g1 and q.state == "done",
+			"bought=%s back=%s gold %d→%d price=%d state=%s base=%s" % [str(bb_ok), str(back), g1, pl.data.gold, price_bb, str(q.state), str(stolen.get("base", "-"))])
 		# ---------------------------------------------------------- 8. fence threatened → thugs
 		put(wild())
 		await wait(0.6)

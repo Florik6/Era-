@@ -145,6 +145,17 @@ class H:
 		d.inv.items.clear()           # a fresh bag every fight (ammo must fit)
 		var wb: String = W[build][clampi(era, 0, 4)]
 		var wi := ItemDB.create(wb, 2, lvl, null, false)
+		# PROBE_WEAPON=u_distortion_staff (a unique) or r5:staff_oak (a random
+		# mythic of that base): the "mythic staff kills a boss in two hits" check
+		var pw := OS.get_environment("PROBE_WEAPON")
+		if pw.begins_with("r5:"):
+			var rr := RandomNumberGenerator.new()
+			rr.seed = 77
+			wi = ItemDB.create(pw.substr(3), 5, lvl, rr, false)
+		elif pw != "":
+			wi = ItemDB.create_unique(pw, lvl)
+		if pw != "":
+			print("PROBE_WEAPON %s dmg=%.1f mythic=%s ability=%s mods=%s stats=%s" % [wi.name, float(wi.stats.get("dmg", 0.0)), str(wi.mythic), str(wi.ability), str(wi.mods), str(wi.stats)])
 		d.inv.add(wi)
 		d.inv.equip_item(wi)
 		var arm: Array = ARMOR[clampi(era, 0, 4)]

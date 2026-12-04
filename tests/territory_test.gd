@@ -150,6 +150,15 @@ class H:
 			await wait(0.25)
 			if r.phase == "hold":
 				break
+			# a stray beast or bandit of the random world near the ring rightly
+			# pauses the capture (rule checked in 1–2); clear them for this step
+			var stray: Array = []
+			for a in Game.actors_near(poi.global_position, 10.0):
+				if not a.is_dead and a != pl and Game.is_enemy(pl, a):
+					stray.append("%s(%s)" % [a.display_name, a.team])
+					a.die(pl)
+			if i % 8 == 7 or not stray.is_empty():
+				print("  cap-wait: phase=%s prog=%.2f dist=%.1f stray=%s" % [r.phase, r.progress, pl.global_position.distance_to(poi.global_position), str(stray)])
 		for a in Territory._alive(r.wave):
 			a.die(pl)
 		r.hold_t = Territory.HOLD_TIME - 0.4
@@ -192,7 +201,7 @@ class H:
 			if is_instance_valid(bot) and bot.has_meta("cp_side"):
 				break
 		var side: String = str(bot.get_meta("cp_side", "")) if is_instance_valid(bot) else ""
-		ck("…a contender bot nearby joins the fight (side: %s) (control check 12)" % side, side != "" and ((side == "hero" and Game.is_enemy(bot, att[0])) or (side == "enemy" and Game.is_enemy(bot, pl))))
+		ck("…a contender bot nearby joins the fight (side: %s) (control check 12)" % side, side != "" and ((side == "hero" and not att.is_empty() and Game.is_enemy(bot, att[0])) or (side == "enemy" and Game.is_enemy(bot, pl))))
 		var bpos0: Vector3 = bot.global_position if is_instance_valid(bot) else Vector3.ZERO
 		await wait(3.0)
 		ck("…and moves towards the point", is_instance_valid(bot) and bot.global_position.distance_to(poi.global_position) < bpos0.distance_to(poi.global_position) - 1.0)
