@@ -271,6 +271,22 @@ func _observe() -> void:
 		act = "town"
 	_was = act
 
+## §33: a returning rival does not barge into another scene — World Mind
+## picks the moment (no offer or approach pending, no hunter or trial on
+## stage, no fight, no menu). "" = now is a good moment, else the reason.
+func rival_moment(rid: String = "") -> String:
+	var why := busy_reason()
+	if why == "" and _pending_interest():
+		why = "к герою уже идут с другим делом"
+	if why == "" and hunt != null and not hunt.live.is_empty():
+		why = "рядом охотник за героем"
+	if why == "" and cores != null and cores.climax_live():
+		why = "идёт особое испытание"
+	if why != "":
+		return why
+	log_decision({"kind": "rival", "rid": rid, "why": "подходящий момент: герой свободен, вокруг тихо"})
+	return ""
+
 func _pending_interest() -> bool:
 	for ev in events:
 		if str(ev.state) in ["approach", "offer", "omen", "linger"]:
@@ -869,7 +885,10 @@ func _approach(ev: Dictionary) -> void:
 	var w: Dictionary = DBWorldMind.WHO.get(str(s.who), DBWorldMind.WHO.villager)
 	var p = pl()
 	var npc = null
-	for a in Game.actors_near(p.global_position, 40.0):
+	# only a plain local (a resident, a guard, a trader) is borrowed from the street; a scholar,
+	# a mage, an envoy come on purpose — a passer-by does not suddenly become one
+	var near: Array = Game.actors_near(p.global_position, 40.0) if str(s.who) in ["villager", "guard", "merchant"] else []
+	for a in near:
 		if a == p or a.is_dead or a.get("brain") == null or not a.brain.has_method("walk_to"):
 			continue
 		if a.get("role") != str(w.role) or Game.is_enemy(a, p) or a.has_meta("wm_ev") or a.has_meta("act_q") or a.has_meta("herald") or a.get("hunting_player"):

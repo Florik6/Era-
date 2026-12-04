@@ -1380,6 +1380,11 @@ func _apply_raw_damage(amount: float, src, dtype: String, quiet: bool = false, i
 		VFX.text(chest(), "Откат времени!", Color(0.4, 1.0, 0.9))
 		Audio.play_sfx("time_slow", global_position)
 		return 0.0
+	# a duel to the yield (World Mind trials): the fighter gives up instead of dying to one blow
+	if amount >= hp and has_meta("duel_yield"):
+		amount = maxf(0.0, hp - 1.0)
+		if amount <= 0.0:
+			return 0.0
 	# sanctioned sparring (tournaments, training bouts): nobody gets killed
 	if has_meta("spar") and src != null and is_instance_valid(src) and src.has_meta("spar") and src.get_meta("spar") == get_meta("spar"):
 		amount = minf(amount, maxf(0.0, hp - max_hp * 0.3))

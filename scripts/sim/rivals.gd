@@ -919,6 +919,9 @@ func _try_encounter(r: Dictionary) -> void:
 	var near := Vector2(float(r.plan.pos[0]), float(r.plan.pos[1])).distance_to(Vector2(pl.global_position.x, pl.global_position.z))
 	if near > 400.0:
 		return          # not in this region yet
+	# World Mind picks the moment: not in the middle of another scene
+	if WorldMind.inst != null and WorldMind.inst.world == world and WorldMind.inst.rival_moment(str(r.id)) != "":
+		return
 	spawn_for_encounter(r)
 
 ## Place the rival out of the hero's sight and let him walk in.

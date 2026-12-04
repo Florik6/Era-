@@ -92,6 +92,8 @@ func setup(actor, mechs: Array, was_scouted: bool, o: Dictionary) -> void:
 		a.shield_hp = shield_max
 		a.apply_status("magic_shield", 9999.0, {})
 	a.set_meta("wm_adaptive", true)
+	if bool(opts.get("yield", false)):
+		a.set_meta("duel_yield", true)      # a duel to the yield: one blow cannot kill before he gives up
 
 func _ready() -> void:
 	_dmg_hook = _on_damaged
@@ -152,6 +154,12 @@ func _process(dt: float) -> void:
 	var p = pl()
 	if p == null or p.is_dead:
 		return
+	# yields wherever the blow came from (even from afar, before it «engaged»)
+	if bool(opts.get("yield", false)) and not yielded and a.hp < a.max_hp * 0.25:
+		_yield()
+		return
+	if yielded:
+		return                              # he gave up: no more shields, counterspells or telegraphs
 	if Game.world != null and Game.world.ui != null and Game.world.ui.is_open():
 		return
 	var d: float = a.global_position.distance_to(p.global_position)
@@ -169,8 +177,6 @@ func _process(dt: float) -> void:
 	_tick_mobile(dt, p, d)
 	_tick_telegraph(dt, p)
 	_tick_objective(dt)
-	if bool(opts.get("yield", false)) and not yielded and a.hp < a.max_hp * 0.25:
-		_yield()
 
 # ------------------------------------------------------------------ shield
 func _tick_shield(dt: float) -> void:
@@ -353,6 +359,7 @@ func _tick_objective(_dt: float) -> void:
 func _yield() -> void:
 	yielded = true
 	stats.yields += 1
+	a.remove_meta("duel_yield")
 	a.aggro.clear()
 	a.act = {}
 	if a.has_method("start_yield"):

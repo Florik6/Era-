@@ -113,6 +113,15 @@ class H:
 			if Game.is_enemy(pl, a) or a.get("kind") == "beast":
 				a.queue_free()
 
+	## the test's own blow must land: no dodge, block or deflection at that instant
+	func open_up(a) -> void:
+		if a == null or not is_instance_valid(a):
+			return
+		a.dodge_t = 0.0
+		a.blocking = false
+		a.statuses.erase("deflect")
+		a.statuses.erase("invuln")
+
 	func free_all(arr: Array) -> void:
 		for a in arr:
 			if a != null and is_instance_valid(a):
@@ -186,11 +195,17 @@ class H:
 	func quiet() -> void:
 		await close_ui()
 		clear_hostiles(pl.global_position, 150.0)
+		_drop_pending()
+		await wait(0.3)
+		_drop_pending()          # (a road gang may have offered a parley in the meantime)
+		calm()
+
+	func _drop_pending() -> void:
 		for ev in wm.events.duplicate():
 			if str(ev.state) in ["approach", "offer", "omen", "linger"]:
+				if str(ev.get("group", "")) != "":
+					wm.cores._group_stance(str(ev.group), "leave")
 				wm._ev_finished(str(ev.id), "missed")
-		await wait(0.3)
-		calm()
 
 	func set_level(lv: int) -> void:
 		pl.level = lv
@@ -335,10 +350,12 @@ class H:
 		clear_hostiles(W, 90.0)
 		await wait(1.0)
 		# nobody at all around (a wandering bandit or traveller would be a witness too)
+		# (and the deed comes right after: a passer-by walking in later would be a real witness)
 		for a in Game.actors_near(W, 45.0):
 			if a != pl and is_instance_valid(a) and not a.has_meta("wm_hunter"):
 				a.queue_free()
-		await wait(0.3)
+		await get_tree().process_frame
+		await get_tree().process_frame
 		wm.loc.rumours.clear()
 		wm.loc.known_s.clear()
 		wm.deed("boss", W, 1.5, "тест: без свидетелей")
@@ -349,15 +366,8 @@ class H:
 			var v = w.spawner.spawn_villager({"id": "", "owner": ""}, ground(W + Vector3(3.0 * i - 3.0, 0, 4.0)), "villager")
 			if v != null:
 				wit.append(v)
-		print("  witnesses spawned at: ", wit.map(func(v): return "%s %s" % [str(v.global_position), str(v.is_inside_tree())]), " hero ", pl.global_position)
 		await wait(0.3)
-		print("  witnesses after 0.3 s: ", wit.map(func(v): return ("%s" % str(v.global_position)) if is_instance_valid(v) else "freed"))
-		var dbg: Array = []
-		for a in Game.actors_near(W, 35.0):
-			dbg.append("%s/%s/%s" % [str(a.get("role")), str(a.get("kind")), str(a.is_dead)])
-		print("  witnesses near: ", dbg, " spawned ", wit.size())
 		wm.deed("boss", W, 1.5, "тест: при свидетелях")
-		print("  deeds: ", wm.g.deeds.back())
 		ck("…the same deed before three witnesses starts a rumour", wm.loc.rumours.size() == 1, "%d" % wm.loc.rumours.size())
 		if wm.loc.rumours.is_empty():
 			free_all(wit)
@@ -406,7 +416,9 @@ class H:
 		var dn: float = npc.global_position.distance_to(pl.global_position) if npc != null and is_instance_valid(npc) else 99.0
 		ck("…walks up on foot (no jumps) and speaks to the hero", w.ui.top_name() == "dialog" and max_step < 3.5 and dn < 5.0, "%.1f s, step %.2f m, at %.1f m" % [t, max_step, dn])
 		ck("…the four answers of §11: agree / refuse / details / suggest another", has_opt("Согласиться") and has_opt("Отказаться") and has_opt("Подробнее") and has_opt("Предложить другого"), str(dialog_opts().map(func(x): return x.text)))
-		ck("…with no free fighter nearby «Предложить другого» is shown as impossible", bool(opt("Предложить другого").get("disabled", false)))
+		var other_now = wm._other_candidate()
+		ck("…«Предложить другого» is open only when a free fighter is really nearby (else shown as impossible)", bool(opt("Предложить другого").get("disabled", false)) == (other_now == null),
+			"disabled %s, free fighter: %s" % [str(opt("Предложить другого").get("disabled", false)), other_now.display_name if other_now != null else "нет"])
 		await choose("Подробнее")
 		var dt := dialog_text()
 		ck("…details: danger for THIS hero, reward, what happens on refusal", dt.contains("Опасность") and dt.contains("Награда") and dt.contains("Если откажетесь"))
@@ -523,10 +535,17 @@ class H:
 			kill(gr.leader, pl)
 		await wait(2.2)
 		var broke := 0
+		var left := 0
+		var fierce := 0           # an aggressive bandit may fight on (personality, by design — half the time)
 		for m in g1:
-			if is_instance_valid(m) and not m.is_dead and (str(m.get_meta("wm_stance", "")) == "flee" or m.get("yielding") == true):
-				broke += 1
-		ck("…morale breaks for a reason (the leader fell): some flee or surrender", int(WMCores.stats.morale_break) == mb0 + 1 and bool(gr.get("broken", false)) and broke >= 1, "broke=%d" % broke)
+			if is_instance_valid(m) and not m.is_dead:
+				left += 1
+				if float(DBActors.ARCHETYPES.get(str(m.get("archetype")), DBActors.ARCHETYPES.explorer).aggr) >= 0.8:
+					fierce += 1
+				if str(m.get_meta("wm_stance", "")) == "flee" or m.get("yielding") == true:
+					broke += 1
+		ck("…morale breaks for a reason (the leader fell): some flee or surrender", int(WMCores.stats.morale_break) == mb0 + 1 and bool(gr.get("broken", false)) and (broke >= 1 or fierce == left),
+			"broke=%d of %d (aggressive %d)" % [broke, left, fierce])
 		free_all(g1)
 		await wait(0.3)
 		# B) the region tells terrible stories about the hero
@@ -736,24 +755,23 @@ class H:
 			ctrl.queue_free()
 		put(foe.global_position + away * 8.0)
 		await wait(0.8)
-		Events.actor_killed.connect(func(v, k): if v == foe: print("  TRIAL FOE KILLED by ", k.display_name if k != null and is_instance_valid(k) else "?"))
-		var dmg_log := {}
-		Events.actor_damaged.connect(func(t, amt, src, dtp): if t == foe: dmg_log[(src.display_name if src != null and is_instance_valid(src) else "?") + "/" + str(dtp)] = float(dmg_log.get((src.display_name if src != null and is_instance_valid(src) else "?") + "/" + str(dtp), 0.0)) + amt)
 		var ad = adaptive_of(foe)
-		print("  engage: engaged=%s ad=%s shield_max=%.1f max_hp=%.1f shield_hp=%.1f" % [str(L.engaged), str(ad != null), ad.shield_max if ad != null else -1.0, foe.max_hp, foe.shield_hp])
 		ck("…engaged at close range, with its mechanics (shield ¼ hp, counterspell, telegraphs)", bool(L.engaged) and ad != null and absf(ad.shield_max - foe.max_hp * 0.25) < 1.0 and foe.shield_hp > 0.0)
 		if ad == null:
 			return
 		var sb0: int = int(WMAdaptive.stats.shield_breaks)
 		var hp0: float = foe.hp
-		Combat.deal(pl, foe, {"amount": foe.max_hp * 0.35, "dtype": "time", "src": pl, "cat": "staff", "melee": false, "proj": "magic"})
+		var sh0: float = foe.shield_hp
+		open_up(foe)
+		Combat.deal(pl, foe, {"amount": foe.max_hp * 0.35, "dtype": "time", "src": pl, "prescaled": true, "cat": "staff", "melee": false, "proj": "magic"})
 		await wait(0.3)
-		ck("…the limited shield takes the blow and BREAKS — the foe is stunned and open", int(WMAdaptive.stats.shield_breaks) == sb0 + 1 and foe.statuses.has("stun") and foe.hp > hp0 - foe.max_hp * 0.25, "hp %.0f → %.0f" % [hp0, foe.hp])
+		ck("…the limited shield takes the blow and BREAKS — the foe is stunned and open", int(WMAdaptive.stats.shield_breaks) == sb0 + 1 and foe.statuses.has("stun") and foe.hp > hp0 - foe.max_hp * 0.25, "hp %.0f → %.0f, shield %.0f → %.0f, breaks +%d, stun %s" % [hp0, foe.hp, sh0, foe.shield_hp, int(WMAdaptive.stats.shield_breaks) - sb0, str(foe.statuses.has("stun"))])
 		# counterspell against the mythic staff
 		var cs0: int = int(WMAdaptive.stats.counterspells)
 		ad.cs_cd = 0.0
 		put(foe.global_position + away * 6.0)
-		Combat.deal(pl, foe, {"amount": foe.max_hp * 0.02, "dtype": "time", "src": pl, "cat": "staff", "melee": false, "proj": "magic"})
+		open_up(foe)
+		Combat.deal(pl, foe, {"amount": foe.max_hp * 0.02, "dtype": "time", "src": pl, "prescaled": true, "cat": "staff", "melee": false, "proj": "magic"})
 		var tcs := 0.0
 		var silenced := false
 		while tcs < 2.0:
@@ -767,7 +785,6 @@ class H:
 		await wait(0.5)
 		ck("…heavy blows come with a visible warning (telegraph)", int(WMAdaptive.stats.telegraphs) > tg0 and not ad.tg_pending.is_empty())
 		# the shield comes back only through an interruptible channel
-		print("  foe hp %.0f / %.0f, damage by source %s" % [foe.hp if is_instance_valid(foe) else -1.0, foe.max_hp if is_instance_valid(foe) else -1.0, str(dmg_log)])
 		if not is_instance_valid(ad) or not is_instance_valid(foe) or foe.is_dead:
 			ck("…the foe survived the opening of the fight", false)
 			return
@@ -775,16 +792,21 @@ class H:
 		await wait(0.4)
 		var channel: bool = ad.channel_t > 0.0
 		var ri0: int = int(WMAdaptive.stats.recharge_interrupted)
-		Combat.deal(pl, foe, {"amount": foe.max_hp * 0.08, "dtype": "slash", "src": pl, "melee": true})
+		var ch_t: float = ad.channel_t
+		open_up(foe)
+		foe.shield_hp = 0.0                 # (a mage's own spell-shield is not what is tested here)
+		Combat.deal(pl, foe, {"amount": foe.max_hp * 0.08, "dtype": "slash", "src": pl, "prescaled": true, "melee": true})
 		await wait(0.2)
-		ck("…the shield is raised again only by a channel that the hero can interrupt (charges left: %d)" % ad.shield_charges, channel and int(WMAdaptive.stats.recharge_interrupted) == ri0 + 1 and ad.shield_charges == 1 and ad.shield_broken)
+		ck("…the shield is raised again only by a channel that the hero can interrupt (charges left: %d)" % ad.shield_charges, channel and int(WMAdaptive.stats.recharge_interrupted) == ri0 + 1 and ad.shield_charges == 1 and ad.shield_broken,
+			"channel %.2f, interrupted +%d, broken %s, ui '%s', engaged %s" % [ch_t, int(WMAdaptive.stats.recharge_interrupted) - ri0, str(ad.shield_broken), w.ui.top_name(), str(ad.engaged)])
 		# fight to the yield
 		var guard := 0
 		while is_instance_valid(foe) and not foe.is_dead and not ad.yielded and guard < 40:
 			guard += 1
 			foe.statuses.erase("magic_shield")
 			foe.shield_hp = 0.0
-			Combat.deal(pl, foe, {"amount": foe.max_hp * 0.06, "dtype": "slash", "src": pl, "melee": true})
+			open_up(foe)
+			Combat.deal(pl, foe, {"amount": foe.max_hp * 0.06, "dtype": "slash", "src": pl, "prescaled": true, "melee": true})
 			await wait(0.25)
 		await wait(0.6)
 		ck("…at a quarter of its health the magister yields — alive", is_instance_valid(foe) and not foe.is_dead and ad.yielded)
@@ -844,9 +866,13 @@ class H:
 		put(d2.global_position + Vector3(0, 0, -4))
 		a2.am_cd = 0.05
 		pl.statuses.erase("silenced")
-		await wait(1.9)
+		for i in 19:
+			put(d2.global_position + Vector3(0, 0, -4))      # the hero stays inside the circle
+			await wait(0.1)
 		var am_on: bool = a2.anti_magic_active() and pl.statuses.has("silenced") and d2.statuses.has("wm_antimagic")
-		ck("…anti-magic field after a 1.5 s warning: spells inside are silenced, magic hurts it less", am_on)
+		ck("…anti-magic field after a 1.5 s warning: spells inside are silenced, magic hurts it less", am_on,
+			"engaged %s cd %.2f warn %.2f active %.2f ui '%s' d %.1f silenced %s field %s" % [str(a2.engaged), a2.am_cd, a2.am_warn, a2.am_active, w.ui.top_name(),
+			d2.global_position.distance_to(pl.global_position), str(pl.statuses.has("silenced")), str(d2.statuses.has("wm_antimagic"))])
 		put(d2.global_position + Vector3(0, 0, -14))
 		await wait(1.0)
 		ck("…the hero can step out of the field (not silenced outside it)", not pl.statuses.has("silenced") and a2.anti_magic_active())

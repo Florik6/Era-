@@ -964,7 +964,8 @@ func _tick_caravan(e: Dictionary) -> void:
 			g.brain.goal = "travel"
 			g.brain.path = [leader.global_position]
 	var progress: float = 1.0 - to.length() / maxf(1.0, e.data.total)
-	if not e.data.ambushed and progress >= e.data.ambush_at:
+	# bandits never strike inside a peaceful town: they wait for the open road
+	if not e.data.ambushed and progress >= e.data.ambush_at and not (CityPeace.inst != null and CityPeace.inst.in_peace_zone(leader.global_position)):
 		e.data.ambushed = true
 		_ambush(e)
 	# thief behaviour
