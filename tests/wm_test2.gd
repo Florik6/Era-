@@ -225,6 +225,8 @@ class H:
 			await _ambush()
 		if only == "" or "cross" in only:
 			await _cross_era()
+		if only == "" or "cross" in only:
+			await _hunter_withdraws()
 		if only == "" or "logic" in only:
 			_logic_checks()
 		print("WM2_STATS ", WorldMind.stats, " cores=", WMCores.stats, " hunt=", WMHunt.stats, " rivals=", Rivals.stats)
@@ -399,12 +401,16 @@ class H:
 		h.pos = [W.x + 200.0, W.z]
 		h.stage = 7               # (the hero «moved» 300 m in a blink: the hunter is put back on his trail)
 		var t := 0.0
+		var blocks := {}
 		while int(h.stage) == 7 and t < 8.0:
 			calm()
+			var b: String = wm.hunt.intercept_block(h)
+			if b != "":
+				blocks[b] = int(blocks.get(b, 0)) + 1
 			wm.hunt._try_intercept(h)
 			await wait(0.25)
 			t += 0.25
-		ck("…outside the town he does come", int(h.stage) == 8 and hunter_bodies(hid) >= 1, "stage %d" % int(h.stage))
+		ck("…outside the town he does come", int(h.stage) == 8 and hunter_bodies(hid) >= 1, "stage %d, waited because: %s, events %s" % [int(h.stage), str(blocks), str(wm.events.map(func(e): return "%s/%s" % [e.sid, e.state]))])
 		for a in Game.actors_near(pl.global_position, 500.0):
 			if is_instance_valid(a) and str(a.get_meta("wm_hunter", "")) == hid:
 				a.queue_free()
@@ -674,6 +680,65 @@ class H:
 		await quiet()
 
 	# ------------------------------------------------------------------ §15 a threat from another era
+	## a hunter wounded on the way (by the hero or by locals) withdraws out of sight as a rival
+	## does: the hunt goes back on the trail after he heals; his men leave; nothing hangs
+	func _hunter_withdraws() -> void:
+		await quiet()
+		var W := wild_point(300.0)
+		put(W)
+		await wait(1.0)
+		await quiet()
+		Settings.wm_hunt = "on"
+		for h0 in wm.hunt.active_list():
+			h0.status = "done"
+		wm.g.hunt_last = -99.0
+		var opened: bool = wm.hunt.open_contract("mercs", "fame", "x63")
+		var h: Dictionary = wm.hunt.active_list().back() if opened and not wm.hunt.active_list().is_empty() else {}
+		if h.is_empty():
+			ck("15b) a wounded hunter withdraws and returns to the trail later", false, "no contract")
+			return
+		h.pos = [pl.global_position.x + 200.0, pl.global_position.z]
+		h.stage = 7
+		var t := 0.0
+		var blocks := {}
+		while int(h.stage) == 7 and t < 8.0:
+			calm()
+			var b: String = wm.hunt.intercept_block(h)
+			if b != "":
+				blocks[b] = int(blocks.get(b, 0)) + 1
+			wm.hunt._try_intercept(h)
+			await wait(0.25)
+			t += 0.25
+		var L: Dictionary = wm.hunt.live.get(str(h.id), {})
+		var leader = L.get("leader")
+		if leader == null or not is_instance_valid(leader):
+			ck("15b) a wounded hunter withdraws and returns to the trail later", false, "no hunter came (stage %d), waited because %s, events %s, live %s" % [int(h.stage), str(blocks), str(wm.events.map(func(e): return "%s/%s" % [e.sid, e.state])), str(wm.hunt.live.keys())])
+			return
+		var men: Array = L.actors.filter(func(a): return a != leader and is_instance_valid(a))
+		# the real rival path: badly hurt, he slips away and is removed from the scene
+		var r := Rivals.get_rec(str(h.rec))
+		leader.hp = leader.max_hp * 0.1
+		Rivals.inst._escaped(leader, r)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		wm.hunt._tick_encounter(h, 0.25)
+		var pos0: Array = (h.pos as Array).duplicate()
+		Game.game_time += 0.05
+		wm.hunt._travel(h)
+		var still: bool = Vector2(float(h.pos[0]), float(h.pos[1])).distance_to(Vector2(float(pos0[0]), float(pos0[1]))) < 0.01
+		ck("15b) a wounded hunter withdraws: the hunt goes back on the trail, his men leave, nothing hangs",
+			int(h.stage) == 6 and wm.hunt.live.is_empty() and float(h.get("rest_until", 0.0)) > Game.game_time and men.all(func(a): return not is_instance_valid(a) or a.has_meta("wm_leave")) and str(h.notes.back()).contains("отступил"),
+			"stage %d live %d rest %.2f now %.2f note %s" % [int(h.stage), wm.hunt.live.size(), float(h.get("rest_until", 0.0)), Game.game_time, str(h.notes.back())])
+		Game.game_time = float(h.rest_until) + 0.02
+		h.last_step = float(h.rest_until)
+		var d0: float = wm.hunt._dist_to_hero(h)
+		wm.hunt._travel(h)
+		ck("…he stays put while healing and only then picks up the trail again", still and wm.hunt._dist_to_hero(h) < d0, "still %s, %.0f → %.0f m" % [str(still), d0, wm.hunt._dist_to_hero(h)])
+		h.status = "done"
+		for a in men:
+			if is_instance_valid(a):
+				a.queue_free()
+
 	func _cross_era() -> void:
 		await quiet()
 		var W := wild_point(300.0)

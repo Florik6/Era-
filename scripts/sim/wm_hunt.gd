@@ -308,6 +308,9 @@ func _counter_text(h: Dictionary) -> String:
 ## Stage 6: travel along the hero's trail (abstract while far away).
 func _travel(h: Dictionary) -> void:
 	var now := Game.game_time
+	if now < float(h.get("rest_until", 0.0)):
+		h.last_step = now          # still healing: he stays where he is
+		return
 	var dt_days: float = clampf(now - float(h.get("last_step", now)), 0.0, 2.0)
 	h.last_step = now
 	var tgt := Vector2(pl().global_position.x, pl().global_position.z)
@@ -338,9 +341,7 @@ func _try_intercept(h: Dictionary) -> void:
 	if _dist_to_hero(h) > INTERCEPT_R * 2.5:
 		_set_stage(h, 6)
 		return
-	if live.has(str(h.id)) or _materialized_count() > 0:
-		return
-	if wm.busy_reason() != "" or wm.pace in ["climax", "danger"] or wm.since_climax < 90.0 or wm._pending_interest():
+	if intercept_block(h) != "":
 		return
 	if CityPeace.inst != null and CityPeace.inst.city_at(pl().global_position, 40.0) != null:
 		if not bool(h.get("waits", false)):
@@ -361,6 +362,23 @@ func _try_intercept(h: Dictionary) -> void:
 	if bool(h.get("cross", false)) and Time.get_ticks_msec() - int(_omen_t[str(h.id)]) < 8000:
 		return
 	materialize(h)
+
+## Why the hunter does not step out right now ("" = nothing stops him): one scene at a time.
+func intercept_block(h: Dictionary) -> String:
+	if setting() == "off":
+		return "охоты выключены"
+	if live.has(str(h.id)) or _materialized_count() > 0:
+		return "уже идёт встреча с охотником"
+	var why: String = wm.busy_reason()
+	if why != "":
+		return why
+	if wm.pace in ["climax", "danger"]:
+		return "мир в напряжённой фазе (%s)" % str(wm.pace)
+	if wm.since_climax < 90.0:
+		return "недавно была кульминация"
+	if wm._pending_interest():
+		return "к герою уже идут с другим делом"
+	return ""
 
 func _materialized_count() -> int:
 	var n := 0
@@ -475,9 +493,18 @@ func _tick_encounter(h: Dictionary, dt: float) -> void:
 		if is_instance_valid(a) and not a.is_dead:
 			alive.append(a)
 	if leader == null or not is_instance_valid(leader) or leader.is_dead:
+		# a wounded hunter (a rival underneath) withdrew out of sight — hurt by the hero or by
+		# whoever he ran into on the way: he will lick his wounds and pick up the trail again
+		var r0 := Rivals.get_rec(str(h.rec))
+		if (leader == null or not is_instance_valid(leader)) and str(r0.get("state", "")) == "recovering":
+			_end(h, "withdrew")
+			return
 		if alive.is_empty() or (leader != null and is_instance_valid(leader) and leader.is_dead):
 			_end(h, "won")
 			return
+		# gone some other way: the next in line leads the group
+		leader = alive[0]
+		L.leader = leader
 	if is_instance_valid(leader) and leader.get("yielding") == true:
 		_spared_or_yield(h, leader)
 		return
@@ -640,6 +667,14 @@ func _end(h: Dictionary, result: String) -> void:
 			for a in L.get("actors", []):
 				if is_instance_valid(a):
 					a.queue_free()
+			return
+		"withdrew":
+			stats.withdrew = int(stats.get("withdrew", 0)) + 1
+			txt = "Охотник отступил раненым. Залечив раны, он снова пойдёт по следу."
+			_set_stage(h, 6)
+			h.rest_until = Game.game_time + (Rivals.recover_days(r) if not r.is_empty() else 0.6)
+			h.last_step = Game.game_time
+			_note(h, txt)
 			return
 		"yielded":
 			txt = "Охотник сдался и отказался от контракта."

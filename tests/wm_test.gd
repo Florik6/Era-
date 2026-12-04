@@ -519,7 +519,9 @@ class H:
 			if is_instance_valid(m) and not m.is_dead:
 				if str(m.get_meta("wm_stance", "")) == "flee" or (m.get("brain") != null and str(m.brain.get("goal")) == "flee"):
 					fled += 1
-				if m.get("brain") != null and str(m.brain.get("goal")) == "fight" and m.brain.get("target") == pl:
+				var tg0 = m.brain.get("target") if m.get("brain") != null else null
+				# the hero — or a passer-by who struck them first (they answer him, they do not scatter)
+				if m.get("brain") != null and str(m.brain.get("goal")) == "fight" and (tg0 == pl or (tg0 != null and is_instance_valid(tg0) and m.last_attacker == tg0)):
 					fighting += 1
 				dist1 += m.global_position.distance_to(pl.global_position)
 		var gd: Array = []
@@ -679,8 +681,26 @@ class H:
 		ck("…interception: the hunter appears far away (≥ 55 m), not behind the hero's back", int(h.stage) == 8 and dlead >= 55.0, "%.0f m" % dlead)
 		ck("…it is the named hunter with his group", leader != null and is_instance_valid(leader) and str(leader.display_name) == Rivals.full_name(rec) and str(leader.team) == "hunter" and hunter_bodies(str(h.id)) == int(DBWorldMind.HUNTERS.artifact.group))
 		ck("…no duplicate: a second materialization does nothing", wm.hunt.materialize(h).is_empty() and hunter_bodies(str(h.id)) == int(DBWorldMind.HUNTERS.artifact.group))
-		var okd: bool = await wait_dialog(40.0)
-		ck("…he walks up and talks first: offers to buy the staff", okd and has_opt("Продать оружие") and dialog_text().contains("зол."), dialog_text().left(100))
+		# the test watches the hunter walk up and speak — not a brawl with whatever locals the
+		# wild spawns around his group meanwhile (that case: wm_test2 15b, the hunter withdraws)
+		var okd := false
+		var tw := 0.0
+		while tw < 40.0:
+			if w.ui.top_name() == "dialog":
+				okd = true
+				break
+			calm()
+			clear_hostiles(pl.global_position, 160.0)
+			await wait(0.25)
+			tw += 0.25
+		var why_not := dialog_text().left(100)
+		if not okd:
+			var lg = L.get("leader")
+			var lv: bool = lg != null and is_instance_valid(lg)
+			why_not = "no dialog: stage %d talked %s d %.1f goal %s hp %.0f/%.0f last_att %s busy '%s' top '%s'" % [int(h.stage), str(L.get("talked")),
+				lg.global_position.distance_to(pl.global_position) if lv else -1.0, str(lg.brain.goal) if lv and lg.get("brain") != null else "-",
+				lg.hp if lv else 0.0, lg.max_hp if lv else 0.0, (lg.last_attacker.display_name if lv and lg.last_attacker != null and is_instance_valid(lg.last_attacker) else "-"), wm.busy_reason(), w.ui.top_name()]
+		ck("…he walks up and talks first: offers to buy the staff", okd and has_opt("Продать оружие") and dialog_text().contains("зол."), why_not)
 		await choose("Отказаться")
 		await wait(0.5)
 		ck("…refused, he fights", leader != null and is_instance_valid(leader) and leader.aggro.has(pl.actor_id))
@@ -809,7 +829,9 @@ class H:
 			Combat.deal(pl, foe, {"amount": foe.max_hp * 0.06, "dtype": "slash", "src": pl, "prescaled": true, "melee": true})
 			await wait(0.25)
 		await wait(0.6)
-		ck("…at a quarter of its health the magister yields — alive", is_instance_valid(foe) and not foe.is_dead and ad.yielded)
+		ck("…at a quarter of its health the magister yields — alive", is_instance_valid(foe) and not foe.is_dead and ad.yielded,
+			"valid %s dead %s hp %.0f/%.0f yielded %s hits %d killer %s" % [str(is_instance_valid(foe)), str(foe.is_dead) if is_instance_valid(foe) else "-", foe.hp if is_instance_valid(foe) else 0.0, foe.max_hp if is_instance_valid(foe) else 0.0,
+				str(ad.yielded) if is_instance_valid(ad) else "ad freed", guard, (foe.last_attacker.display_name if is_instance_valid(foe) and foe.last_attacker != null and is_instance_valid(foe.last_attacker) else "-")])
 		var st: Dictionary = wm.g.scen.get("m14", {})
 		ck("…the trial quest is completed and remembered", str(q.get("state", "")) == "done" and int(st.get("done", 0)) == 1 and str(last_cons().get("text", "")).contains("Запретный турнир"), str(q.get("state", "-")))
 		await close_ui()
