@@ -699,6 +699,7 @@ class H:
 		log_dmg.clear()
 		var e_hp0: float = e.hp
 		var under := 0.0                           # damage that reached the hero while the shell was up
+		var under_by := {}                         # ... by damage type
 		var after := 0.0                           # ... once it was gone
 		var seen := 0
 		var topups := 0
@@ -727,6 +728,7 @@ class H:
 				if ev[1] == pl and ev[3] == e:
 					if cw != null:
 						under += float(ev[2])
+						under_by[str(ev[4])] = snappedf(float(under_by.get(str(ev[4]), 0.0)) + float(ev[2]), 0.1)
 					else:
 						after += float(ev[2])
 			if pl.hp < pl.max_hp * 0.25:
@@ -739,7 +741,7 @@ class H:
 		var ended: bool = BulletBarrier.state_of(pl) != BulletBarrier.PREPARING
 		var info := "%s %s: stage %d, shots %d, caught %.0f, to HP with the shell up %.0f / after it %.0f, durability low %.0f%%, hero dealt %.0f, top-ups %d, hero hp %.0f/%.0f" % [
 			nm, base if base != "" else id, stage, shots.size(), caught, under, after, min_frac * 100.0, dealt, topups, pl.hp, pl.max_hp]
-		print("FIGHT ", info)
+		print("FIGHT ", info, " · through the shell by type ", under_by)
 		var ok: bool = wd != null and engaged and caught > 0.0 and dealt > 0.0 and ended
 		if nm.begins_with("P6"):
 			# a bullet barrier is not a universal shield: a mage boss's spells partly pass (or it dispels)
