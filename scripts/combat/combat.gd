@@ -479,6 +479,32 @@ static func aoe(att, center: Vector3, r: float, info: Dictionary, need_los: bool
 	return hits
 
 # ---------------------------------------------------------------- ranged
+## FIREARM AI 3.0: a round from an NPC's gun — the plain trigger or a weapon technique
+## (fa_burst's fan, fa_special's shell) — hits as an NPC round: scaled, never a crit, and
+## an ordinary one is capped per hit (Combat.deal). The hero's own guns are unchanged.
+static func npc_round(att, info: Dictionary, ordinary := true) -> void:
+	if att == null or att.is_player or att.data == null or att.kind != "humanoid":
+		return
+	info.amount = float(info.amount) * FirePerception.NPC_ROUND_MULT
+	info.no_crit = true
+	if ordinary:
+		info.npc_round = true
+	if not info.has("wera"):
+		info.wera = int(att.weapon_base().get("era", 3))
+
+## FIREARM AI 3.0: may an NPC's round go off now? Its eyes must see the one it shoots at
+## (chest or head, a fresh look) — checked at the moment a delayed technique fires, so no
+## round goes into the wall the target has just stepped behind. The hero is never stopped.
+static func npc_line(a, t = null) -> bool:
+	if a == null or not is_instance_valid(a) or a.is_player:
+		return true
+	if t == null and a.get("brain") != null and a.brain.get("target") != null:
+		t = a.brain.target
+	if t == null or not is_instance_valid(t):
+		return true
+	var eye: Vector3 = a.global_position + Vector3(0, 1.6 * a._scale(), 0)
+	return line_of_sight(eye, t.chest()) or line_of_sight(eye, t.global_position + Vector3(0, 1.65 * t._scale(), 0))
+
 static func fire_weapon(att: Actor) -> void:
 	var b := att.weapon_base()
 	var model: String = b.get("model", "bow")
@@ -488,10 +514,8 @@ static func fire_weapon(att: Actor) -> void:
 	info.knock = 1.0
 	info.wera = int(b.get("era", 3))      # a musket ball and a rifle bullet meet armour differently
 	# FIREARM AI 3.0: an NPC's round (no crits) — the hero's own guns are unchanged
-	if cat == "firearm" and not att.is_player and att.data != null and att.kind == "humanoid":
-		info.amount = float(info.amount) * FirePerception.NPC_ROUND_MULT
-		info.no_crit = true
-		info.npc_round = true
+	if cat == "firearm":
+		npc_round(att, info)
 	# the aiming error of an NPC shooter (FirePerception.aim_error), used once
 	var aim_off := 0.0
 	if att.has_meta("fp_aim_off"):

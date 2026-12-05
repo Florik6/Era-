@@ -471,6 +471,13 @@ func _first_aim(t) -> float:
 	stats.aims += 1
 	return clampf(a, 0.35, 1.5)
 
+## The same look, uncached: asked only at the moment a round or a weapon technique goes off.
+func los_fresh(a) -> bool:
+	if a == null or not is_instance_valid(a):
+		return false
+	_vis.erase(str(a.actor_id))
+	return los_to(a)
+
 func _civilian(a) -> bool:
 	return a is NPC and str(a.role) in ["villager", "trader", "healer", "witness"]
 
@@ -542,6 +549,12 @@ func fire_control(t, d: float, delta: float) -> bool:
 	var to: Vector3 = t.chest() - n.chest()
 	to.y = 0
 	var dir: Vector3 = to.normalized() if to.length() > 0.01 else n.facing
+	# the trigger is pulled on a fresh look only: the 150 ms sight cache may be stale when the
+	# target has just ducked behind a wall or the shooter stepped out of line — no round into cover
+	if not los_fresh(t):
+		burst_left = 0
+		stats.held_no_los += 1
+		return false
 	var err := aim_error(t)
 	n.set_meta("fp_aim_off", err)
 	if not n.attack(dir):

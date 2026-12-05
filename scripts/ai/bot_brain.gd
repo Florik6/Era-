@@ -43,6 +43,10 @@ var _r_state := ""               # "" walking | "door" entering | "at" at the sp
 var _r_patrol_i := 0
 var _ward_seen := 0             # DEFENCE 3.0: stage of the target's barrier last reacted to
 var _ward_cover_t := 0.0
+var _ward_shift = null          # open ground, no cover: a new angle on the shielded target
+var _ward_holding := false      # this frame he holds fire against a barrier (skills too)
+var _ward_probed := {}          # mages whose shells he has already tried his rounds on
+var _ward_probe_t := 0.0        # the one burst a green shooter fires before he believes it
 var fp: FirePerception = null   # FIREARM AI 3.0: what an armed NPC really knows (created when it holds a gun)
 var _fp_pt := Vector3.INF
 var _fp_pt_t := 0.0
@@ -883,6 +887,7 @@ func _combat(delta: float) -> void:
 	# FIREARM AI 3.0: an unseen target is never tracked by its real position —
 	# the gunman holds on the last place he saw it, then searches there
 	var fp_on := _fp_on()
+	_ward_holding = false
 	if fp_on:
 		if not fp.sees(t):
 			var wb: Dictionary = n.weapon_base()
@@ -944,7 +949,8 @@ func _combat(delta: float) -> void:
 		else:
 			_steer(dir.cross(Vector3.UP) * strafe, delta, 0.6)
 		if fp_on:
-			if not _ward_hold(t, d, delta):
+			_ward_holding = _ward_hold(t, d, delta)
+			if not _ward_holding:
 				if fp.state in [FirePerception.AIMING, FirePerception.FIRING] and fp.gap_t <= 0.0:
 					n.move_input *= 0.2         # a shooter steadies for the burst
 				fp.fire_control(t, d, delta)
@@ -969,11 +975,15 @@ func _combat(delta: float) -> void:
 	# dodge incoming heavy actions
 	if d < 6.0 and t.act.get("name", "") in ["skill", "spell"] and randf() < 0.03 + p.caution * 0.04:
 		n.dodge(dir.cross(Vector3.UP) * strafe)
+	# a gunman holding fire (the target out of sight, or behind a shell he will not waste rounds
+	# on) does not let his weapon skills fire for him either: no round into a wall or a strong shield
+	if fp_on and (_ward_holding or not fp.sees(t)):
+		return
 	# «Ascension» abilities: scored by the real situation (see AbilityAI)
-	if randf() < 0.15 and n.data and n.act.is_empty() and AbilityAI.act(n, t, d, dir):
+	if randf() < 0.15 and n.data and n.act.is_empty() and (not fp_on or fp.los_fresh(t)) and AbilityAI.act(n, t, d, dir):
 		return
 	# skills & spells
-	if randf() < 0.12 and n.data and n.act.is_empty():
+	if randf() < 0.12 and n.data and n.act.is_empty() and (not fp_on or fp.los_fresh(t)):
 		var slots: Array = n.data.active_slots(n.mastery_cat())
 		for i in 3:
 			var id: String = slots[i]
@@ -1005,11 +1015,22 @@ func _ward_hold(t, d: float, _delta: float) -> bool:
 		_ward_seen = 0
 		return false
 	var st := int(w.stage)
-	if st <= 2 or w.frac() < 0.25:
+	# a weak or cracking shield is worth the rounds; so is any shield for one
+	# loaded with shield-breaking rounds (they wear it 1.5x faster)
+	if st <= 2 or w.frac() < 0.25 or n.has_meta("ward_breaker"):
 		if _ward_seen != st:
 			_ward_seen = st
 			BulletBarrier.stats.shooters_focus += 1
-			_ward_shout(["Огонь по щиту!", "Ломай барьер!", "Щит слабеет — бей!"])
+			_ward_shout(["Щитоломные — огонь!", "Ломаем барьер спецпатронами!"] if n.has_meta("ward_breaker") and st > 2 else ["Огонь по щиту!", "Ломай барьер!", "Щит слабеет — бей!"])
+		return false
+	# a green shooter does not believe his eyes: one short burst into the shell, and only when
+	# he sees his rounds flash and bounce off it does he stop (the veteran knows at a glance)
+	var tid: String = str(t.actor_id)
+	if not _ward_probed.has(tid):
+		_ward_probed[tid] = true       # once per mage: next time he knows what his rounds will do
+		_ward_probe_t = 0.0 if n.get("elite") == true else randf_range(0.6, 1.0)
+	if _ward_probe_t > 0.0:
+		_ward_probe_t -= _delta
 		return false
 	if _ward_seen != st:
 		_ward_seen = st
@@ -1042,10 +1063,20 @@ func _ward_hold(t, d: float, _delta: float) -> bool:
 	if _ward_cover_t <= 0.0:
 		_ward_cover_t = 3.0
 		cover_pos = _find_cover(t)
-		if cover_pos != null:
+		_ward_shift = null
+		if cover_pos == null:
+			# open ground: step off to a new angle (a flank), keeping the range — not a statue
+			var away: Vector3 = n.global_position - t.global_position
+			away.y = 0
+			if away.length() > 0.5:
+				var side: Vector3 = away.normalized().cross(Vector3.UP) * (1.0 if randf() < 0.5 else -1.0)
+				_ward_shift = n.global_position + side * randf_range(4.0, 7.0)
+		if cover_pos != null or _ward_shift != null:
 			BulletBarrier.stats.shooters_moved += 1
 	if cover_pos != null and n.global_position.distance_to(cover_pos) > 1.0:
 		_move_to(cover_pos, _delta, 0.8)
+	elif _ward_shift != null and n.global_position.distance_to(_ward_shift) > 1.0:
+		_move_to(_ward_shift, _delta, 0.6)
 	else:
 		n.move_input *= 0.3
 	return true

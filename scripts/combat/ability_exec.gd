@@ -675,6 +675,9 @@ static func _c_shots(a: Actor, e: Dictionary, f: Dictionary, aim: Vector3, power
 		var shoot := func():
 			if not is_instance_valid(a) or a.is_dead:
 				return
+			# an NPC's burst stops when its mark ducks out of sight: no round into the wall
+			if not Combat.npc_line(a):
+				return
 			if paid and not Ammo.consume(a, 1):
 				if a.is_player and i > 0:
 					Audio.play_sfx("ui_click", a.global_position, -6.0)
@@ -683,6 +686,8 @@ static func _c_shots(a: Actor, e: Dictionary, f: Dictionary, aim: Vector3, power
 			info.melee = false
 			if f.get("crit", false):
 				info.crit_force = true
+			if a.weapon_cat() == "firearm":
+				Combat.npc_round(a, info)        # a gunman's burst technique: his rounds are NPC rounds (the hero's unchanged)
 			var kind := _shot_kind(a)
 			var spd := float(f.get("spd", 60.0 if kind in ["bullet", "pellet", "pulse"] else 42.0))
 			var muzzle := a.chest() + a.facing * 0.6 + Vector3(0, 0.1, 0)

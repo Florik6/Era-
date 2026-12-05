@@ -209,17 +209,23 @@ static func use(a: Actor, id: String, aim: Vector3) -> bool:
 				Audio.play_sfx("bow_release", a.global_position))
 		"fa_burst":
 			_act(a, "shoot", 0.3, 0.1, func():
+				if not Combat.npc_line(a):
+					return            # the mark stepped out of sight during the wind-up
 				for i in 5:
 					var inf8 := Combat.weapon_info(a, 0.8)
 					inf8.melee = false
+					Combat.npc_round(a, inf8)          # a gunman's fan: five ordinary rounds
 					Projectile.spawn(a, a.chest() + aim * 0.8, aim.rotated(Vector3.UP, deg_to_rad(-16 + 8 * i)) * 80.0, inf8, "bullet", {"range": r})
 				VFX.muzzle(a.chest() + aim * 0.9, aim, "shotgun", "pellet")
 				Audio.play_sfx("gun_shotgun", a.global_position))
 		"fa_special":
 			_act(a, "shoot", 0.4, 0.2, func():
+				if not Combat.npc_line(a):
+					return
 				var inf9 := Combat.weapon_info(a, 2.5)
 				inf9.melee = false
 				inf9.dtype = "fire"
+				Combat.npc_round(a, inf9, false)   # a special shell: scaled like his gun, not capped as a plain round
 				Projectile.spawn(a, a.chest() + aim * 0.8, aim * 55.0, inf9, "plasma", {"range": r, "splash": 3.5, "color": Color(1.0, 0.5, 0.2)})
 				VFX.muzzle(a.chest() + aim * 0.9, aim, "plasma_cannon", "plasma")
 				Audio.play_sfx("explosion", a.global_position, -6.0))

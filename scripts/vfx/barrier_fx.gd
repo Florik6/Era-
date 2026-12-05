@@ -165,7 +165,10 @@ func set_state(frac: float, _elapsed: float, layers: int) -> void:
 
 # ------------------------------------------------------------------ one-shots
 ## A strike on the surface: a flash, a ripple, sparks.
+static var flashes := 0         # hit flashes shown (tests, diagnostics)
+
 static func hit(w, at: Vector3, nrm: Vector3, amount: float, frac: float) -> void:
+	flashes += 1
 	var fx = w.fx
 	if fx != null and is_instance_valid(fx):
 		fx._pulse = minf(1.0, 0.5 + amount / 40.0)

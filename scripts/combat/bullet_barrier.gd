@@ -168,9 +168,15 @@ static func hp_for(a, e: Dictionary) -> float:
 		h *= 1.2
 	if a != null and a.data != null:
 		h *= 1.0 + 0.5 * clampf(a.stat("spell"), 0.0, 0.6)
-	elif a != null:
-		h *= 1.0 + 0.04 * (a.level - 1)
+	if a != null:
+		h *= lvl_mult(a)
 	return roundf(h * float(e.get("layers", 1)))
+
+## Guns grow +10 % a level (ItemDB.create), so a shell of fixed size would turn to paper
+## against same-level shooters. +5 % a level keeps §9's proportion (hero 100 HP — astral
+## armour 500) for a level-30 archmage, and leaves the stage order and mana untouched.
+static func lvl_mult(a) -> float:
+	return 1.0 + 0.05 * float(maxi(0, int(a.level) - 1))
 
 static func absorb_for(a, e: Dictionary) -> float:
 	return minf(float(e.absorb_cap), float(e.absorb) + float(e.absorb_lvl) * wlvl(a))
@@ -333,6 +339,8 @@ static func ward_class(info: Dictionary) -> String:
 	var dtype := str(info.get("dtype", "slash"))
 	if proj in ["bullet", "pellet"] and (float(info.get("armor_pen", 0.0)) > 0.0 or info.get("boosted", false) or str(info.get("ammo", "")).begins_with("ap")):
 		return "special"
+	if info.get("blast", false):
+		return "explosion"            # the blast of a shell (Projectile splash), not its fire
 	if proj == "plasma" or dtype == "plasma":
 		return "plasma"
 	if info.get("proc", false) and float(info.get("knock", 0.0)) >= 2.0 and proj == "":
