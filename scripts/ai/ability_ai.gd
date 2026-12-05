@@ -35,6 +35,9 @@ static func candidates(n) -> Array:
 	for id in d.shinobi:
 		if DBShinobi.has(str(id)):
 			out.append(id)
+	for id in d.wards:
+		if DBWards.has(str(id)) and DBWards.get_w(str(id)).type == "active":
+			out.append(id)
 	n.set_meta("ai_ab", out)
 	n.set_meta("ai_ab_t", t)
 	return out
@@ -209,6 +212,8 @@ static func score(n, e: Dictionary, t, d: float) -> Dictionary:
 		"cataclysm":
 			if tv and d <= rng and _foes_near(n, t.global_position, float(e.fx[0].get("r", 10.0)) * 0.6) >= 3:
 				s = 0.95
+		"ward":
+			s = ward_score(n, e, t, d, hpf)
 	if s <= 0.0:
 		return {"s": 0.0, "aim": dir}
 	# line of sight for anything aimed at the target
@@ -221,6 +226,23 @@ static func score(n, e: Dictionary, t, d: float) -> Dictionary:
 		if is_healer(n) and e.school != "heal" and n.mana - AbilityExec.mana_cost(n, e) < n.max_mana * 0.35:
 			s *= 0.4
 	return {"s": s, "aim": dir}
+
+## DEFENCE 3.0: when an NPC caster raises a bullet barrier. Only under real
+## fire — a gunman or archer facing it, or a shot that just hit it — never
+## with one already up or during the lock; the best stage it can afford, but
+## not the last of its mana (the reserve stays for spells and healing).
+static func ward_score(n, e: Dictionary, t, d: float, hpf: float) -> float:
+	if BulletBarrier.active(n) != null or BulletBarrier.state_of(n) == BulletBarrier.PREPARING:
+		return 0.0
+	var shot_recent: bool = Time.get_ticks_msec() - int(n.get_meta("shot_ms", -100000)) < 2500
+	var t_gun: bool = t != null and is_instance_valid(t) and not t.is_dead and t.has_method("weapon_cat") and str(t.weapon_cat()) in ["bow", "firearm"] and d < 34.0
+	if not shot_recent and not t_gun:
+		return 0.0
+	var cost := AbilityExec.mana_cost(n, e)
+	if n.mana - cost < n.max_mana * 0.15 and int(e.n) > 1:
+		return 0.0
+	var s := 0.55 + (0.25 if shot_recent else 0.0) + (0.1 if hpf < 0.6 else 0.0)
+	return s + 0.03 * float(e.n)       # the strongest stage it knows and can pay for wins
 
 static func _foes_near(n, p: Vector3, r: float) -> int:
 	var k := 0

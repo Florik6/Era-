@@ -39,12 +39,18 @@ class H:
 		var lod = w.sys("perf_lod")
 		ck("perf LOD and dynamic quality attached", lod != null and w.sys("dcq") != null)
 		# far NPC
+		# headless start-up frames can take a second each: let the world settle so
+		# the LOD pass (every 0.5 s of real time) runs a few times in the wait below
+		for i in 10:
+			await get_tree().process_frame
 		var rec: Dictionary = w.legends.new_record("Путник", {"level": 2})
 		var far_p: Vector3 = pl.global_position + Vector3(85, 0, 0)
 		w.terrain.force_load_around(far_p)
 		var n = w.spawner.spawn_bot(rec, far_p)
 		await wait(1.5)
-		ck("NPC 85 m away gets LOD tier 2", n.lod_tier == 2, "tier %d" % n.lod_tier)
+		for i in 6:
+			await get_tree().process_frame
+		ck("NPC 85 m away gets LOD tier 2", n.lod_tier == 2, "tier %d d %.1f aggro %s" % [n.lod_tier, n.global_position.distance_to(pl.global_position), str(n.aggro.keys())])
 		var p0: Vector3 = n.global_position
 		n.brain.goal = "travel"
 		n.brain.dest = p0 + Vector3(0, 0, 20)

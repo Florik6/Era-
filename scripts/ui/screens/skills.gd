@@ -24,6 +24,9 @@ func build() -> void:
 	top.add_child(lt)
 	if DBShinobi.enabled:
 		top.add_child(UITheme.button("Искусства шиноби", func(): manager.open("shinobi"), 48, 260))
+	var wb := UITheme.button("МАГИЯ ЗАЩИТЫ · барьеры (%d)" % DBWards.stage_ids().filter(func(x): return x in player_data().wards).size(), func(): manager.open("wards"), 52, 340)
+	wb.name = "open_wards"
+	top.add_child(wb)
 	_tabs = TabContainer.new()
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(_tabs)

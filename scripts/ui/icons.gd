@@ -20,6 +20,8 @@ static func for_skill(id: String) -> String:
 	var e: Dictionary = DBAbilities.get_ab(id)
 	if e.is_empty():
 		return "star"
+	if e.kind == "ward":
+		return "bubble"          # DEFENCE 3.0: bullet barriers
 	if e.kind == "technique":
 		return ["whirl", "fire", "lightning", "quake", "aim", "stealth", "bubble", "potion", "time", "star"][int(e.group)]
 	if e.kind == "spell":

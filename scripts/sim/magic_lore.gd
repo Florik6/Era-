@@ -106,6 +106,7 @@ func spawn_mentor(sch: String, at = null) -> NPC:
 	var st := ItemDB.create("staff_oak", 3, 30, null, false)
 	n.data.inv.add(st)
 	n.data.inv.equip_item(st)
+	DBWards.npc_learn(n.data, 4)          # an archmage holds an astral armour of his own
 	n.refresh_gear()
 	n.hp = n.max_hp
 	world.spawner.name_tag(n, DBSkills.SCHOOLS[sch].color)
@@ -173,6 +174,11 @@ func mentor_dialog(n) -> void:
 				d.inv.add(ItemDB.create(rg, 0, 1))})
 			if not d.knowledge.has("tome_" + t6.id):
 				opts.append({"text": "Получить трактат «%s»" % t6.name, "cb": func(): give_treatise(d, t6.id)})
+	# DEFENCE 3.0: every archmage also teaches defence magic (bullet barriers)
+	if WardLore.inst != null:
+		var wo: Dictionary = WardLore.inst.mentor_options(n)
+		opts.append_array(wo.opts)
+		text += str(wo.text)
 	opts.append({"text": "Уйти", "cb": func(): pass})
 	world.ui.open("dialog", {"title": n.display_name, "text": text, "portrait_color": sd.color, "options": opts})
 
@@ -212,6 +218,7 @@ func start_trial(sch: String, pl) -> NPC:
 	for e in DBAbilities.school_spells(sch):
 		if int(e.tier) <= 4 and not e.id in k.data.spells:
 			k.data.spells.append(e.id)
+	DBWards.npc_learn(k.data, 3)
 	k.max_hp = 900.0 + 60.0 * pl.level
 	k.hp = k.max_hp
 	k.add_aggro(pl, 120.0)

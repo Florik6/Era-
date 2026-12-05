@@ -41,6 +41,8 @@ var flee_pos := Vector3.INF      # flee from a place (catastrophe) instead of an
 var routine := {}                # CityLife plan being carried out
 var _r_state := ""               # "" walking | "door" entering | "at" at the spot
 var _r_patrol_i := 0
+var _ward_seen := 0             # DEFENCE 3.0: stage of the target's barrier last reacted to
+var _ward_cover_t := 0.0
 var fp: FirePerception = null   # FIREARM AI 3.0: what an armed NPC really knows (created when it holds a gun)
 var _fp_pt := Vector3.INF
 var _fp_pt_t := 0.0
@@ -942,10 +944,11 @@ func _combat(delta: float) -> void:
 		else:
 			_steer(dir.cross(Vector3.UP) * strafe, delta, 0.6)
 		if fp_on:
-			if fp.state in [FirePerception.AIMING, FirePerception.FIRING] and fp.gap_t <= 0.0:
-				n.move_input *= 0.2         # a shooter steadies for the burst
-			fp.fire_control(t, d, delta)
-		elif d <= r and _has_los(t, delta):
+			if not _ward_hold(t, d, delta):
+				if fp.state in [FirePerception.AIMING, FirePerception.FIRING] and fp.gap_t <= 0.0:
+					n.move_input *= 0.2         # a shooter steadies for the burst
+				fp.fire_control(t, d, delta)
+		elif d <= r and _has_los(t, delta) and not _ward_hold(t, d, delta):
 			n.attack(dir)
 	else:
 		if d > r * 0.8:
@@ -989,6 +992,87 @@ func _combat(delta: float) -> void:
 				break
 	if n.hp < n.max_hp * 0.35 and randf() < 0.05 and n.data and n.data.inv.count("potion_hp") > 0:
 		_drink()
+
+## DEFENCE 3.0: the target stands behind a bullet barrier. A weak shield (I–II)
+## or a cracking one is broken by focused fire; against a mirror veil or
+## stronger the rounds bounce or do nothing, so the shooter stops firing,
+## reloads and waits it out with his aim on the target (or closes in with a
+## blade when one is at hand and the target is near). He fires again the
+## moment the barrier is about to fall. Returns true while holding fire.
+func _ward_hold(t, d: float, _delta: float) -> bool:
+	var w = BulletBarrier.active(t)
+	if w == null:
+		_ward_seen = 0
+		return false
+	var st := int(w.stage)
+	if st <= 2 or w.frac() < 0.25:
+		if _ward_seen != st:
+			_ward_seen = st
+			BulletBarrier.stats.shooters_focus += 1
+			_ward_shout(["Огонь по щиту!", "Ломай барьер!", "Щит слабеет — бей!"])
+		return false
+	if _ward_seen != st:
+		_ward_seen = st
+		_ward_cover_t = 0.0
+		var elite: bool = n.get("elite") == true or n.has_meta("ward_breaker")
+		# a timid shooter facing an untouchable mage loses heart and backs off
+		if not elite and float(p.get("caution", 0.5)) > 0.68 and st >= 4:
+			BulletBarrier.stats.shooters_fled += 1
+			_ward_shout(["Его пули не берут! Отходим!", "Это маг! Назад!"])
+			threat = t
+			goal = "flee"
+			think_t = 4.0
+			return true
+		if d < 12.0 and _has_cat(["sword", "dagger", "spear", "heavy"]):
+			BulletBarrier.stats.shooters_closed += 1
+			_ward_shout(["Пули не берут — в клинки!", "Вблизи его щит слабее!"])
+			_swap_to(["sword", "dagger", "spear", "heavy"])
+			swap_cd = 6.0
+			return true
+		BulletBarrier.stats.shooters_held += 1
+		_ward_shout(["Щит?! Не тратить патроны!", "Пули отскакивают — ждём!", "Барьер! Держать прицел!"])
+		_call_help(t)
+	if float(w.dur) - float(w.t) < 0.6:
+		return false                    # it is about to fall: fire as it drops
+	var wb: Dictionary = n.weapon_base()
+	if Ammo.has_mag(wb) and Ammo.loaded(n) < int(wb.get("mag", 1)) and n.reload_t <= 0.0 and Ammo.reserve(n) > 0 and n.act.is_empty():
+		n.reload()                      # the lull is the time to reload
+	# while waiting: change position — into cover if there is any, else sideways
+	_ward_cover_t -= _delta
+	if _ward_cover_t <= 0.0:
+		_ward_cover_t = 3.0
+		cover_pos = _find_cover(t)
+		if cover_pos != null:
+			BulletBarrier.stats.shooters_moved += 1
+	if cover_pos != null and n.global_position.distance_to(cover_pos) > 1.0:
+		_move_to(cover_pos, _delta, 0.8)
+	else:
+		n.move_input *= 0.3
+	return true
+
+## A shooter who cannot get through a barrier calls the others nearby.
+func _call_help(t) -> void:
+	var k := 0
+	for a in Game.actors_near(n.global_position, 25.0):
+		if a == n or a.is_dead or a.is_player or a.team != n.team or a.get("brain") == null:
+			continue
+		if not a.aggro.has(t.actor_id if t.get("actor_id") != null else ""):
+			a.add_aggro(t, 40.0)
+			k += 1
+	if k > 0:
+		BulletBarrier.stats.shooters_called += 1
+
+func _ward_shout(lines: Array) -> void:
+	VFX.text(n.global_position + Vector3(0, 2.4, 0), lines[randi() % lines.size()], Color(1.0, 0.8, 0.5), 0.8)
+
+func _has_cat(cats: Array) -> bool:
+	if n.data == null:
+		return false
+	for it in n.data.inv.items:
+		var b := ItemDB.base(it.base)
+		if b.get("slot", "") == "main" and b.get("cat", "") in cats:
+			return true
+	return false
 
 func _swap_to(cats: Array) -> void:
 	var best := {}

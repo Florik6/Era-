@@ -433,6 +433,13 @@ func _draw() -> void:
 						enabled = pl.mana >= AbilityExec.mana_cost(pl, ae) and pl.stamina >= float(ae.get("stamina", 0.0))
 						if int(ae.get("tier", 0)) >= 5:
 							badge = ["", "", "", "", "", "V", "VI"][int(ae.tier)]
+						if ae.kind == "ward":
+							# a barrier button: the stage, its colour; red while the barrier is cracking
+							badge = ["", "I", "II", "III", "IV", "V"][clampi(int(ae.get("n", 1)), 1, 5)]
+							ring = BarrierFX.COLORS[clampi(int(ae.get("n", 1)), 1, 5) - 1]
+							var wl = BulletBarrier.active(pl)
+							if wl != null and wl.ab == id and wl.frac() < 0.25:
+								ring = Color(1.0, 0.45, 0.3)
 					elif not spd.is_empty():
 						ring = DBSkills.SCHOOLS[spd.school].color
 						enabled = pl.mana >= spd.mana

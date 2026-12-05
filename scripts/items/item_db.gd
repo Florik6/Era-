@@ -145,6 +145,12 @@ const BASES := {
 	"tome_heal": {"name": "Фолиант Исцеления", "era": -1, "slot": "use", "effect": "learn_school", "school": "heal", "stack": true, "value": 160},
 	"tome_air": {"name": "Фолиант Воздуха", "era": -1, "slot": "use", "effect": "learn_school", "school": "air", "stack": true, "value": 140},
 	"tome_light": {"name": "Фолиант Света", "era": -1, "slot": "use", "effect": "learn_school", "school": "light", "stack": true, "value": 170},
+	"tome_ward": {"name": "Основы защитной магии", "era": -1, "slot": "use", "effect": "ward_lore", "lore": "basics", "stack": true, "value": 140,
+		"desc": "Трактат о пулевых барьерах: открывает школу «Магия защиты» (любому классу) или, если она уже открыта, добавляет мастерства."},
+	"ward_scroll_mirror": {"name": "Трактат «Зеркальная завеса»", "era": -1, "slot": "use", "effect": "ward_lore", "lore": "ward_mirror", "stack": false, "value": 420,
+		"desc": "Знание третьей стадии барьера: как сделать оболочку многогранной, чтобы пули отскакивали."},
+	"ward_focus": {"name": "Фокус Небесного отражателя", "era": -1, "slot": "use", "effect": "ward_lore", "lore": "focus", "stack": false, "value": 900, "relic": true,
+		"desc": "Древний артефакт-фокус. Нужен для легендарного испытания у древнего барьера в подземелье (мастерство магии защиты 20)."},
 	"arcane_treatise": {"name": "Древний трактат", "era": -1, "slot": "use", "effect": "learn_knowledge", "stack": false, "value": 400, "desc": "Знание заклинания высшей ступени."},
 	# cataclysm reagents (ash_crystal … chrono_cell) live in ItemCatalog: the same
 	# materials serve legendary crafting and tier VI spells
@@ -339,7 +345,7 @@ static func create(base_id: String, rarity: int = 0, lvl: int = 1, rng: RandomNu
 	var item := {"uid": next_uid(), "base": base_id, "rarity": rarity, "lvl": max(1, lvl), "upg": 0, "qty": 1,
 		"stats": {}, "mods": {}, "ability": "", "mythic": "", "curse": {}, "living": {}, "history": [], "name": ""}
 	if b.get("slot", "") in ["use", "mat", "home"]:
-		item.rarity = 4 if b.get("relic", false) else (2 if b.get("effect", "") in ["learn_school", "release_any", "chrono_double", "companion"] else 0)
+		item.rarity = 4 if b.get("relic", false) else (2 if b.get("effect", "") in ["learn_school", "release_any", "chrono_double", "companion", "ward_lore"] else 0)
 		item.name = b.name
 		return item
 	var mult: float = RARITY_MULT[rarity] * (1.0 + 0.1 * (lvl - 1))
@@ -451,6 +457,8 @@ static func random_consumable(era_i: int, rng: RandomNumberGenerator = null) -> 
 		pool.append(["tome_fire", "tome_ice", "tome_lightning", "tome_dark", "tome_spacetime", "tome_earth", "tome_heal", "tome_air", "tome_light", "tome_necro"][r.randi() % 10])
 	if r.randf() < 0.02:
 		pool.append("mirror_shard")
+	if r.randf() < 0.03:
+		pool.append("tome_ward" if r.randf() < 0.75 else "ward_scroll_mirror")
 	# expansion medicine and materials of the era that can be found
 	for k in ItemCatalog.ids_by("medicine", era_i) + ItemCatalog.ids_by("resource", era_i):
 		if "drop" in ItemCatalog.base(k).src or ItemCatalog.base(k).group == "medicine":

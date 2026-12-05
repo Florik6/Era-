@@ -183,6 +183,8 @@ func open_trade(n) -> void:
 		items.append(it)
 	var tomes := ["tome_fire", "tome_ice", "tome_lightning", "tome_dark", "tome_spacetime"]
 	items.append(ItemDB.create(tomes[hash(n.actor_id) % tomes.size()], 0, 1))
+	if hash(n.actor_id) % 3 == 0:
+		items.append(ItemDB.create("tome_ward", 0, 1))         # defence magic: one trader in three
 	if era >= 1:
 		items.append(ItemDB.create("bomb_flask" if era < 3 else "grenade", 0, 1))
 	items.append(ItemDB.create("companion_whistle", 0, 1))

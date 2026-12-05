@@ -119,6 +119,13 @@ class VitalsPanel extends Control:
 		draw_string(font, Vector2(x0 + 6, 32), ht, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.95))
 		if pl.shield_hp > 0.0:
 			_bar(Vector2(x0, 20), 220, 3, pl.shield_hp / maxf(1.0, pl.max_hp), Color(0.6, 0.8, 1.0, 0.95))
+		# DEFENCE 3.0: a raised bullet barrier — its durability as a bright line over the health bar
+		var wbar = BulletBarrier.active(pl)
+		if wbar != null:
+			var wcol: Color = BarrierFX.COLORS[clampi(int(wbar.stage), 1, 5) - 1]
+			if wbar.frac() < 0.25:
+				wcol = Color(1.0, 0.45, 0.3).lerp(wcol, 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.015))
+			_bar(Vector2(x0, 16), 220, 4, wbar.frac(), wcol)
 		# mana: the spent part fades out slowly, so every cast is visible on the bar
 		var mf: float = pl.mana / maxf(1.0, pl.max_mana)
 		mana_shown = maxf(mf, move_toward(mana_shown, mf, get_process_delta_time() * 0.6))
@@ -130,8 +137,16 @@ class VitalsPanel extends Control:
 		draw_string_outline(font, Vector2(x0 + 196, 47), mt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.9))
 		draw_string(font, Vector2(x0 + 196, 47), mt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.7, 0.8, 1.0))
 		_bar(Vector2(x0, 50), 160, 4, pl.stamina / maxf(1.0, pl.max_stamina), Color(0.98, 0.82, 0.32))
-		# status chips
+		# status chips (the barrier first: state, durability, time, then pause / cool-down)
 		var sx := x0
+		var wchip: Array = BulletBarrier.hud_chip(pl)
+		if not wchip.is_empty():
+			var wl: String = wchip[0]
+			var ww := font.get_string_size(wl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 12.0
+			draw_rect(Rect2(Vector2(sx, 60), Vector2(ww, 17)), Color(0, 0, 0, 0.6))
+			draw_rect(Rect2(Vector2(sx, 60), Vector2(3, 17)), wchip[1])
+			draw_string(font, Vector2(sx + 7, 73), wl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, (wchip[1] as Color).lightened(0.25))
+			sx += ww + 4.0
 		for k in pl.statuses:
 			var spec = HUD.STATUS_NAMES.get(k)
 			if spec == null:

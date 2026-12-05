@@ -151,7 +151,9 @@ static func evaluate(a, practice: Dictionary = {}) -> Dictionary:
 	if wd.aoe:
 		off_dps *= 1.12
 	var r_off: float = off_dps / maxf(1.0, ref.dps)
-	var r_def: float = df.ehp / maxf(1.0, ref.ehp) * (1.0 + mg.shield * 0.05 + mg.heal * 0.05 + df.regen * 0.01)
+	# DEFENCE 3.0: bullet barriers — each stage known makes the hero harder to shoot down
+	var ward_st: int = DBWards.best_stage(a.data) if a.data != null else 0
+	var r_def: float = df.ehp / maxf(1.0, ref.ehp) * (1.0 + mg.shield * 0.05 + mg.heal * 0.05 + df.regen * 0.01) * (1.0 + 0.06 * ward_st)
 	# injuries weaken the hero for real (Hardcore)
 	var inj := 0
 	if a.data and a.data.injuries is Array:
@@ -168,6 +170,8 @@ static func evaluate(a, practice: Dictionary = {}) -> Dictionary:
 		reasons.append("мифическое оружие «%s»" % wd.name)
 	if mg.top_tier >= 4:
 		reasons.append("высшая магия (ступень %d)" % mg.top_tier)
+	if ward_st >= 3:
+		reasons.append("пулевые барьеры («%s»)" % DBWards.stage(ward_st).name)
 	if inj > 0:
 		reasons.append("травмы: %d" % inj)
 	# practical evidence: how the last boss fights really went
@@ -195,7 +199,7 @@ static func evaluate(a, practice: Dictionary = {}) -> Dictionary:
 			tier = t
 			break
 	return {"score": snappedf(score, 0.01), "ratio": snappedf(ratio, 0.01), "tier": tier, "r_off": snappedf(r_off, 0.01), "r_def": snappedf(r_def, 0.01),
-		"weapon": wd, "magic": mg, "defense": df, "gear": gr, "practice": prac, "injuries": inj, "reasons": reasons, "ref": ref}
+		"weapon": wd, "magic": mg, "defense": df, "gear": gr, "practice": prac, "injuries": inj, "reasons": reasons, "ref": ref, "ward": ward_st}
 
 static func tier_name(t: int) -> String:
 	return TIER_NAMES[clampi(t, 0, 5)]

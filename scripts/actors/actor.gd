@@ -1236,6 +1236,9 @@ func take_damage(info: Dictionary) -> float:
 			if hook("last_blade") > 0.0:
 				apply_status("last_blade", 2.5)
 		return 0.0
+	# DEFENCE 3.0: an NPC caster remembers being shot at (AbilityAI raises a barrier)
+	if not is_player and str(info.get("proj", "")) != "":
+		set_meta("shot_ms", Time.get_ticks_msec())
 	# DEFENCE 3.0: a bullet barrier meets the hit before anything else (deflection,
 	# block, armour, wounds, HP); fully absorbed — no damage, no wound, no armour wear
 	if not BulletBarrier.wards.is_empty():
@@ -1250,6 +1253,8 @@ func take_damage(info: Dictionary) -> float:
 			if src and is_instance_valid(src):
 				add_aggro(src)
 				last_attacker = src
+				if is_player:
+					Rivals.on_warded(src, before_w - left_w)
 			if left_w <= 0.01:
 				return 0.0
 			info.amount = left_w

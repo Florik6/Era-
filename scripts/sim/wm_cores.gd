@@ -1452,7 +1452,7 @@ func plan_ambush(ev: Dictionary) -> bool:
 		place = wild_spot(from, 40.0, 70.0)
 	var know: float = wm.known_here()
 	var magic_hero: bool = int(wm.g.magic_uses) > 20 or WMPower.weapon_dps(pl()).cat == "staff"
-	var plan := build_ambush_plan(place, know, magic_hero, p.get("ids", _ids_of_era()), str(p.get("plan", "")))
+	var plan := build_ambush_plan(place, know, magic_hero, p.get("ids", _ids_of_era()), str(p.get("plan", "")), ward_known())
 	# the leader judges BEFORE springing: a target far too strong — call it off
 	if bool(plan.abort):
 		stats.ambush_aborted += 1
@@ -1500,13 +1500,26 @@ func plan_ambush(ev: Dictionary) -> bool:
 		wm.say(str(s.say), Color(1.0, 0.75, 0.55), true)
 	return true
 
+## The hero is known to fight behind bullet barriers (mirror veil or stronger, used often).
+func ward_known() -> bool:
+	var p = pl()
+	if p == null or p.data == null:
+		return false
+	return DBWards.best_stage(p.data) >= 3 and int(wm.g.get("ward_uses", 0)) >= 5
+
 ## The plan itself (testable without spawning).
-func build_ambush_plan(place: Vector3, know: float, magic_hero: bool, ids: Array, kind: String) -> Dictionary:
+func build_ambush_plan(place: Vector3, know: float, magic_hero: bool, ids: Array, kind: String, ward_hero := false) -> Dictionary:
 	var n: int = 4 + mini(2, int(know))
 	var courage: float = 2.0 + 0.3 * float(n)
 	var plan := {"reason": {"counter": "расчёт на прошлый бой", "steel": "перехват по приказу организации", "meeting": "назначенная встреча"}.get(kind, "засада на дороге"),
 		"place": [place.x, place.z], "target": "герой", "n": n, "know": know, "abort": know >= courage + 1.2,
-		"anti_magic": magic_hero, "ranged_share": 0.5 if magic_hero else 0.34, "spring_r": 15.0, "retreat": "командир пал или потеряна половина", "slots": []}
+		"anti_magic": magic_hero or ward_hero, "ranged_share": 0.5 if magic_hero else 0.34, "spring_r": 15.0, "retreat": "командир пал или потеряна половина", "slots": [],
+		"ward_aware": ward_hero}
+	# DEFENCE 3.0: they know the hero stops bullets with barriers — fewer guns, more
+	# blades that close in, and the leader brings anti-magic (it dispels a barrier)
+	if ward_hero:
+		plan.ranged_share = 0.2
+		plan.reason = str(plan.reason) + "; знают о пулевых барьерах — больше клинков и антимагия"
 	var dir := Vector3(1, 0, 0).rotated(Vector3.UP, randf() * TAU)
 	var side := dir.cross(Vector3.UP).normalized()
 	var ranged_n: int = maxi(1, roundi(float(n) * float(plan.ranged_share)))

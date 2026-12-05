@@ -23,6 +23,7 @@ func build() -> void:
 		["Хроника", func(): manager.open("chronicle")],
 		["Легендарные техники", func(): manager.open("arts")],
 		["Соперники", func(): manager.open("rivals")],
+		["Магия защиты", func(): manager.open("wards")],
 		["Шиноби", func(): manager.open("shinobi")] if DBShinobi.enabled else ["Способности", func(): manager.open("skills")],
 		["Настройки", func(): manager.open("settings")],
 		["Сохранить", _save],

@@ -303,6 +303,8 @@ func _counter_text(h: Dictionary) -> String:
 		"shield": "переносной барьер", "stealth": "скрытность", "summon": "запас костей для призыва"}.get(str(d.counter), "обычное снаряжение")
 	if magic and str(d.counter) != "anti_magic":
 		t += " и амулет против магии"
+	if wm.cores != null and wm.cores.ward_known():
+		t += ", щитоломные пули против ваших барьеров"
 	return t
 
 ## Stage 6: travel along the hero's trail (abstract while far away).
@@ -464,6 +466,13 @@ func materialize(h: Dictionary) -> Array:
 			mech = ["shield"]
 	if str(d.style) in ["duel", "caster"]:
 		mech.append("telegraph")
+	# DEFENCE 3.0: a hunter sent after a barrier mage comes prepared: shield-breaking
+	# rounds for the whole group, anti-magic for the leader (it dispels a barrier)
+	if wm.cores != null and wm.cores.ward_known():
+		for a in actors:
+			a.set_meta("ward_breaker", true)
+		if not "anti_magic" in mech:
+			mech.append("anti_magic")
 	if not mech.is_empty():
 		var ad := WMAdaptive.new()
 		ad.setup(leader, mech, false, {})

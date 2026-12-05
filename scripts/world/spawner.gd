@@ -256,6 +256,16 @@ func _npc_abilities(cd: CharData, d: Dictionary, lvl: int) -> void:
 		cd.schools[e.school].lvl = maxi(int(cd.schools[e.school].lvl), int(e.slvl) + 2 + lvl / 3)
 		if not id in cd.spells:
 			cd.spells.append(id)
+	# DEFENCE 3.0: casters also know bullet barriers — the stage follows their level
+	# (an apprentice a weak shield, a veteran the mirror veil, a master the astral armour)
+	if not cd.schools.is_empty() or cd.class_id == "mage":
+		DBWards.npc_learn(cd, ward_stage_for(lvl, d.get("elite", false)))
+
+## Barrier stage an NPC caster of this level holds (the celestial reflector is
+## left to named archmages and bosses).
+static func ward_stage_for(lvl: int, elite := false) -> int:
+	var st := 1 if lvl < 6 else (2 if lvl < 12 else (3 if lvl < 20 else 4))
+	return mini(4, st + (1 if elite and lvl >= 6 else 0))
 
 ## A contender: autonomous slither-style competitor with full progression.
 func spawn_bot(rec: Dictionary, pos: Vector3) -> NPC:

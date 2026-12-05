@@ -483,6 +483,13 @@ func use_item(item: Dictionary) -> bool:
 			else:
 				Events.notify.emit("Эта школа уже изучена", Color(0.8, 0.8, 0.8))
 				ok = false
+		"ward_lore":
+			var wr: Dictionary = WardLore.read(self, item)
+			Events.notify.emit(str(wr.msg), Color(0.65, 0.88, 1.0) if wr.ok else Color(0.8, 0.8, 0.8))
+			if wr.ok:
+				Audio.play_sfx("mastery_up")
+				data.auto_slots(mastery_cat())
+			ok = bool(wr.ok)
 		"learn_knowledge":
 			var kk: String = str(item.get("knowledge", ""))
 			if kk == "" or data.knowledge.has(kk):

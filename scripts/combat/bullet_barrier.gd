@@ -43,6 +43,7 @@ class Ward:
 	var t := 0.0
 	var dur := 0.0
 	var started_ms := 0
+	var ended_ms := 0
 	var prep_t := 0.0
 	var mana_paid := 0.0
 	var upkeep := 0.0
@@ -74,9 +75,11 @@ static var wards := {}          # owner actor_id -> Ward (current or last)
 static var lock_until := {}     # owner actor_id -> msec: no new barrier before this
 static var _next_id := 1
 static var _txt_ms := {}        # throttle of floating texts
+static var absorbed_by := {}    # owner actor_id -> everything its barriers ever caught (trials, stats)
 static var stats := {"raised": 0, "hits": 0, "absorbed": 0.0, "bypassed": 0.0, "leaked": 0.0, "overflow": 0.0, "broken": 0,
 	"expired": 0, "no_mana": 0, "antimagic": 0, "died": 0, "aborted": 0, "ricochets": 0, "rico_hits": 0, "unblockable": 0,
-	"refused_active": 0, "refused_lock": 0, "restored": 0, "last_layer": 0, "guarded": 0, "waves": 0, "by_class": {}, "by_stage": {}}
+	"refused_active": 0, "refused_lock": 0, "restored": 0, "last_layer": 0, "guarded": 0, "waves": 0, "by_class": {}, "by_stage": {},
+	"npc_raised": 0, "shooters_held": 0, "shooters_focus": 0, "shooters_closed": 0, "shooters_fled": 0, "shooters_moved": 0, "shooters_called": 0}
 
 func setup(_w) -> void:
 	inst = self
@@ -232,12 +235,16 @@ static func raise(a, e: Dictionary) -> Ward:
 	w.rico = rico_for(a, e)
 	w.fx = BarrierFX.build(a, w.stage)
 	stats.raised += 1
+	if not a.is_player:
+		stats.npc_raised += 1
 	stats.by_stage[w.stage] = int(stats.by_stage.get(w.stage, 0)) + 1
 	Audio.play_sfx("ward_up", a.global_position, 0.0 if a.is_player else -5.0)
 	if a.data != null:
 		DBWards.add_xp(a.data, 3.0 + 1.5 * w.stage)
 	if a.is_player:
 		Events.notify.emit("%s: прочность %d, %d с" % [e.name, roundi(w.hp_max), roundi(w.dur)], Color(0.65, 0.88, 1.0))
+		if WorldMind.inst != null:
+			WorldMind.inst.g["ward_uses"] = int(WorldMind.inst.g.get("ward_uses", 0)) + 1     # the world learns how the hero fights
 	return w
 
 func _process(delta: float) -> void:
@@ -291,6 +298,7 @@ static func _end(w: Ward, st: int, why: String) -> void:
 	var a = w.owner()
 	w.state = st
 	w.reason = why
+	w.ended_ms = Time.get_ticks_msec()
 	if a != null:
 		lock_until[w.owner_id] = Time.get_ticks_msec() + int(global_lock(a) * 1000.0)
 		if a.is_player:
@@ -409,6 +417,9 @@ static func absorb(t, info: Dictionary, amount: float, from_dir: Vector3) -> flo
 	var ab := caught * w.absorb
 	var leak := caught - ab
 	var drain := ab * float(DBWards.DRAIN.get(cls, 1.0))
+	var src_b = info.get("src")
+	if src_b != null and is_instance_valid(src_b) and src_b.has_meta("ward_breaker"):
+		drain *= 1.5           # a rival / hunter who learnt to break barriers
 	if has_p(o, "bw_p_stable") and drain < w.hp_max * 0.06:
 		drain *= 0.6
 	var overflow := 0.0
@@ -428,6 +439,7 @@ static func absorb(t, info: Dictionary, amount: float, from_dir: Vector3) -> flo
 	w.hp = maxf(0.0, w.hp - drain)
 	w.hits += 1
 	w.absorbed += ab
+	absorbed_by[w.owner_id] = float(absorbed_by.get(w.owner_id, 0.0)) + ab
 	stats.hits += 1
 	stats.absorbed += ab
 	stats.bypassed += bypass
@@ -531,6 +543,33 @@ static func hud_info(a) -> Dictionary:
 	var w := of(a)
 	if w == null:
 		return {}
+	var cd := 0.0
+	if a.get("skill_cd") != null:
+		cd = float(a.skill_cd.get(w.ab, 0.0))
 	var d := {"state": state_of(a), "name": DBWards.stage(w.stage).name, "stage": w.stage, "frac": w.frac(), "hp": w.hp, "hp_max": w.hp_max,
-		"t_left": maxf(0.0, w.dur - w.t), "reason": w.reason, "lock": maxf(0.0, (int(lock_until.get(w.owner_id, 0)) - Time.get_ticks_msec()) / 1000.0)}
+		"t_left": maxf(0.0, w.dur - w.t), "reason": w.reason, "lock": maxf(0.0, (int(lock_until.get(w.owner_id, 0)) - Time.get_ticks_msec()) / 1000.0),
+		"cd": cd, "since_end": (Time.get_ticks_msec() - w.ended_ms) / 1000.0 if w.ended_ms > 0 else 999.0}
 	return d
+
+## The HUD chip for a caster's barrier: [text, colour] or [] when there is nothing to show.
+##   Активен/Повреждён: «Барьер II 64% · 5 с»; подготовка; after the end the reason
+##   for 3 s («разрушен», «время вышло», «антимагия»), then the pause and the cool-down.
+static func hud_chip(a) -> Array:
+	var i := hud_info(a)
+	if i.is_empty():
+		return []
+	var roman: String = ["", "I", "II", "III", "IV", "V"][clampi(int(i.stage), 1, 5)]
+	var col: Color = BarrierFX.COLORS[clampi(int(i.stage), 1, 5) - 1]
+	match int(i.state):
+		ACTIVE, DAMAGED:
+			var c2 := col if float(i.frac) >= 0.25 else Color(1.0, 0.45, 0.3)
+			return ["Барьер %s %d%% · %d с" % [roman, roundi(float(i.frac) * 100.0), ceili(float(i.t_left))], c2]
+		PREPARING:
+			return ["Барьер %s: подготовка" % roman, col]
+	if float(i.since_end) < 3.0 and str(i.reason) != "":
+		return ["Барьер: %s" % str(i.reason), Color(1.0, 0.6, 0.45) if int(i.state) == BROKEN else Color(0.75, 0.82, 0.95)]
+	if float(i.lock) > 0.0:
+		return ["Барьер: пауза %d с" % ceili(float(i.lock)), Color(0.6, 0.66, 0.78)]
+	if float(i.cd) > 0.0:
+		return ["Барьер %s: КД %d с" % [roman, ceili(float(i.cd))], Color(0.6, 0.66, 0.78)]
+	return []

@@ -45,6 +45,7 @@ var exits: Array = []
 var chests: Array = []
 var secret_wall = null
 var traps: Array = []
+var ancient_barrier: Node3D = null
 var stats := {"rooms": 0, "spawned": 0, "visited": 0, "chests": 0, "secret": false, "traps": 0, "amb": 0, "decals": 0, "resources": 0}
 var report := {}             # validation results (tests)
 var expedition := false      # the world's death handler: dungeon loot is never lost
@@ -348,6 +349,9 @@ func _room_content_static(node: Node3D, r: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (seed_base ^ (visit * 31)) + hash(_key(r.cell))
 	var st := state()
+	# DEFENCE 3.0: an ancient barrier rests in the dungeon's safe room (or its secret room)
+	if r.type == "safe" or (r.type == "secret" and not _has_room("safe")):
+		_ancient_barrier(node, r)
 	match r.type:
 		"treasure", "secret", "boss":
 			if r.type != "boss":
@@ -369,6 +373,30 @@ func _room_content_static(node: Node3D, r: Dictionary) -> void:
 					node.add_child(tr)
 					traps.append(tr)
 					stats.traps += 1
+
+func _has_room(t: String) -> bool:
+	for c in rooms:
+		if rooms[c].type == t:
+			return true
+	return false
+
+## A ring of old sigils still holding a faint barrier: studying it teaches
+## defence magic (WardLore.study_ancient); with the focus it starts the legendary trial.
+func _ancient_barrier(node: Node3D, r: Dictionary) -> void:
+	var ob := EventObject.new()
+	ob.kind = "monolith"
+	ob.label = "Изучить древний барьер"
+	ob.interact_radius = 3.0
+	var key := dungeon_id
+	ob.on_use = func(a):
+		if WardLore.inst != null and a != null and a.is_player:
+			WardLore.inst.study_ancient(a, key)
+	node.add_child(ob)
+	ob.position = Vector3(0, 0, -r.size * 0.25)
+	ob.set_meta("ancient_barrier", key)
+	var shell := MeshLib.part(ob, MeshLib.sphere(1.4, 14, 8), BarrierFX._mat(Color(0.6, 0.85, 1.0), 0.03, 0.8, 1.0), Vector3(0, 1.1, 0), Vector3.ZERO, Vector3.ONE, false)
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ancient_barrier = ob
 
 func _chest(r: Dictionary, local: Vector3, tier: String) -> void:
 	# chests are keyed by room; an opened one stays open on the next visit
@@ -541,6 +569,9 @@ func on_boss_killed(b) -> void:
 		return
 	state().boss_dead = true
 	done = true
+	# the keeper of the depths may carry the old focus of the celestial reflector
+	if Game.world and Game.world.get("loot") != null and randf() < 0.2:
+		Game.world.loot.spawn_drop(ItemDB.create("ward_focus", 0, 1), b.global_position + Vector3(1.2, 0, 0.6))
 	var r: Dictionary = rooms[order[order.size() - 1]]
 	_open_exit(r)
 	Chronicle.record("dungeon_cleared", [Game.player], {"extra": {"dungeon": title}})

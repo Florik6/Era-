@@ -272,6 +272,8 @@ static func bind(a, r: Dictionary) -> void:
 		a.apply_status("rival_power", 1.0e9, {"mods": {"dmg_pct": float(r.power.dmg) - 1.0}})
 	for dt in r.counters:
 		a.resist[str(dt)] = float(a.resist.get(str(dt), 0.0)) + float(r.counters[dt])
+	if bool(r.get("ward_breaker", false)):
+		a.set_meta("ward_breaker", true)      # learnt to break the hero's barriers (BulletBarrier)
 	if a.rig != null and not r.look.is_empty():
 		RivalLook.apply(a.rig, r.look)
 
@@ -283,6 +285,16 @@ static func session(r: Dictionary, started_by := "player") -> Dictionary:
 		if inst != null:
 			inst.sessions[str(r.id)] = s
 	return s
+
+## DEFENCE 3.0: the hero's bullet barrier caught a rival's blow (from Actor.take_damage).
+static func on_warded(src, amount: float) -> void:
+	if inst == null or src == null or not is_instance_valid(src) or not src.has_meta("rival_id") or amount <= 0.0:
+		return
+	var r := rec_of(src)
+	if r.is_empty():
+		return
+	var s := session(r, "rival")
+	s["warded"] = float(s.get("warded", 0.0)) + amount
 
 ## Every real hit between the hero and a rival (from Actor.take_damage).
 static func on_hit(target, src, info: Dictionary, dealt: float) -> void:
@@ -384,7 +396,8 @@ static func close_fight(r: Dictionary, result: String, pos: Vector3, extra: Dict
 	var place := Rivals.place_at(pos)
 	var kind: String = str({"retreat": "retreat", "spared": "spared", "dead": "defeat", "victory": "victory", "fallen": "defeat"}.get(result, "fight"))
 	var m := remember(r, kind, {"place": place, "result": result, "started_by": str(s.started_by), "wounds": wl,
-		"player_dtype": dom, "weapon": str(s.weapon), "spared": result == "spared", "player_wound": str(s.player_wound)})
+		"player_dtype": dom, "weapon": str(s.weapon), "spared": result == "spared", "player_wound": str(s.player_wound),
+		"warded": snappedf(float(s.get("warded", 0.0)), 1.0)})
 	for k in extra:
 		m[k] = extra[k]
 	# wounds go into the record (worst per zone)
@@ -888,6 +901,11 @@ static func _train(r: Dictionary) -> void:
 		remember(r, "learned", {"technique": DBTechniques.name_of(learnt)})
 	# a counter to what beat him last time (not to everything)
 	var m := RivalLines.last_fight(r)
+	# DEFENCE 3.0: his blows died on the hero's bullet barrier — he comes back a shield-breaker
+	if float(m.get("warded", 0.0)) >= 60.0 and not bool(r.get("ward_breaker", false)):
+		r["ward_breaker"] = true
+		stats.learned += 1
+		remember(r, "counter", {"against": "барьер"})
 	var dom := str(m.get("player_dtype", ""))
 	if dom != "" and ("cold" in r.traits or "cunning" in r.traits or int(r.returns) >= 1):
 		var c: Dictionary = r.counters
