@@ -212,6 +212,8 @@ func recalc_stats() -> void:
 		s["base_hp"] = base_hp
 	if data:
 		_apply_passives(s)
+	if is_player and data != null:
+		s.speed -= BodyArmor.speed_malus(self)     # heavy armour slows (DEFENCE 3.0)
 	if is_player and Hardcore.active():
 		Hardcore.inst.mods_into(s)      # Hardcore injuries: real stat penalties
 	var ratio := hp / maxf(1.0, max_hp)
@@ -1293,6 +1295,9 @@ func take_damage(info: Dictionary) -> float:
 		amount -= absorbed
 		if shield_hp <= 0.0:
 			statuses.erase("magic_shield")
+	# DEFENCE 3.0: the worn piece over the struck body zone (hero only)
+	if is_player and amount > 0.0:
+		amount = BodyArmor.protect(self, info, amount, from_dir)
 	var dealt := _apply_raw_damage(amount, src, info.get("dtype", "slash"), false, info)
 	if dealt > 0.0:
 		if info.has("ab"):

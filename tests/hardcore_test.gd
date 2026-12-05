@@ -66,7 +66,7 @@ class H:
 		ck("normal mode: hits leave no injuries and no penalties", hc.list().is_empty() and is_equal_approx(pl.max_hp, mhp0) and is_equal_approx(pl.speed(), sp0))
 		var scr0 = w.ui.open("anatomy")
 		await frames(2)
-		ck("normal mode: anatomy screen says Hardcore only", scr0.xray == null)
+		ck("normal mode: anatomy screen shows the armour zones but no injuries", scr0.xray != null and "Защита" in scr0._info.text and "только в Hardcore" in scr0._info.text)
 		w.ui.close_all()
 		pl.hp = pl.max_hp * 0.5
 		var hpa: float = pl.hp
@@ -261,14 +261,14 @@ class H:
 		await frames(3)
 		var has_btn := false
 		for b in ch.find_children("*", "Button", true, false):
-			if (b as Button).text == "Анатомия" and not (b as Button).disabled:
+			if (b as Button).text.begins_with("Анатомия") and not (b as Button).disabled:
 				has_btn = true
 		ck("Персонаж → Здоровье has the Анатомия button", has_btn)
 		w.ui.close_all()
 		var an = w.ui.open("anatomy")
 		await frames(6)
 		var xr: XrayView = an.xray
-		ck("anatomy shows the translucent 3D body with 7 zone markers", xr != null and xr.rig != null and xr.markers.size() == 7)
+		ck("anatomy shows the translucent 3D body with 8 zone markers", xr != null and xr.rig != null and xr.markers.size() == Hardcore.ZONES.size() and Hardcore.ZONES.size() == 8)
 		var lab_count := 0
 		for z in xr.markers:
 			lab_count += xr.markers[z].find_children("*", "Label3D", true, false).size()

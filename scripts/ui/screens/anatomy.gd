@@ -1,5 +1,7 @@
 extends UIScreen
-## Персонаж → Здоровье → Анатомия (Hardcore Mode only).
+## Персонаж → Здоровье → Анатомия. In every mode: what armour guards each of
+## the 8 zones (pieces, coverage, wear, protection per damage class, repair).
+## In Hardcore Mode also the injuries:
 ## A translucent 3D body (XrayView) in the middle; injured zones glow yellow /
 ## orange / red / purple and carry shape + text markers. Tap a zone (on the
 ## model or in the zone list) to see the injury, its severity, bleeding,
@@ -14,11 +16,8 @@ var _treat: VBoxContainer
 var _zone := ""
 
 func build() -> void:
-	make_frame("Анатомия")
-	var hc = Hardcore.inst
-	if hc == null or not hc.enabled():
-		content.add_child(UITheme.wrap_label("Анатомическое меню доступно только в Hardcore Mode (выбирается при создании нового героя: Новая игра → Режим сложности).", 20, UITheme.TEXT))
-		return
+	make_frame("Анатомия и броня")
+	var hc = Hardcore.inst if _hc_on() else null
 	var row := HBoxContainer.new()
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 14)
@@ -39,7 +38,7 @@ func build() -> void:
 	ctl.add_child(UITheme.button("⟳", func(): xray.rotate_by(60.0), 52, 64))
 	ctl.add_child(UITheme.button("+", func(): xray.zoom_by(0.85), 52, 64))
 	ctl.add_child(UITheme.button("−", func(): xray.zoom_by(1.15), 52, 64))
-	var hint := UITheme.wrap_label("Палец — вращение, два пальца — масштаб, касание зоны — подробности. Цвет: жёлтый — лёгкое, оранжевый — среднее, красный — тяжёлое, фиолетовый — магическое. Метки: I / II / III / М, КР — кровотечение, ИНФ — заражение, ПЕР — перелом.", 14, UITheme.TEXT_DIM)
+	var hint := UITheme.wrap_label(("Палец — вращение, два пальца — масштаб, касание зоны — подробности. Цвет: жёлтый — лёгкое, оранжевый — среднее, красный — тяжёлое, фиолетовый — магическое. Метки: I / II / III / М, КР — кровотечение, ИНФ — заражение, ПЕР — перелом." if hc != null else "Палец — вращение, два пальца — масштаб, касание зоны — что её защищает. Процент у зоны — защита от главного оружия этой эпохи.") , 14, UITheme.TEXT_DIM)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ctl.add_child(hint)
 	var right := VBoxContainer.new()
@@ -64,22 +63,44 @@ func build() -> void:
 	# start on the worst zone
 	var worst_z := ""
 	var worst_s := -1
-	for z in Hardcore.ZONES:
-		var w: Dictionary = hc.worst(z)
-		if not w.is_empty() and int(w.sev) > worst_s:
-			worst_s = int(w.sev)
-			worst_z = z
+	if hc != null:
+		for z in Hardcore.ZONES:
+			var w: Dictionary = hc.worst(z)
+			if not w.is_empty() and int(w.sev) > worst_s:
+				worst_s = int(w.sev)
+				worst_z = z
 	_select(worst_z if worst_z != "" else "chest")
+
+static func _hc_on() -> bool:
+	return Hardcore.inst != null and Hardcore.inst.enabled()
+
+## The damage class that matters most in this era (the zone tag shows protection from it).
+static func threat_cls() -> String:
+	return ["blade", "arrow", "bullet", "bullet", "energy"][clampi(Profile.current_era, 0, 4)]
+
+func _armor_tag(z: String) -> String:
+	var pl = Game.player
+	if pl == null or pl.data == null:
+		return ""
+	var r := BodyArmor.zone_report(pl, z)
+	if r.pieces.is_empty():
+		return "без брони"
+	var worn := false
+	for p in r.pieces:
+		worn = worn or bool(p.broken) or float(p.dur) < 0.3
+	return "🛡%d%%%s" % [roundi(float(r.prot[threat_cls()]) * 100.0), " !" if worn else ""]
 
 func refresh() -> void:
 	if _zone_box == null:
 		return
-	var hc = Hardcore.inst
+	var hc = Hardcore.inst if _hc_on() else null
 	for c in _zone_box.get_children():
 		c.queue_free()
 	for z in Hardcore.ZONES:
-		var w: Dictionary = hc.worst(z)
-		var tag: String = "цела" if w.is_empty() else ("М" if w.type == "magic" else ["", "I", "II", "III"][clampi(int(w.sev), 1, 3)])
+		var w: Dictionary = hc.worst(z) if hc != null else {}
+		var tag: String = ("цела" if w.is_empty() else ("М" if w.type == "magic" else ["", "I", "II", "III"][clampi(int(w.sev), 1, 3)])) if hc != null else ""
+		var at := _armor_tag(z)
+		tag = (tag + " · " + at) if tag != "" else at
 		var b := UITheme.button("%s · %s" % [Hardcore.ZONE_NAMES[z], tag], func(): _select(z), 48, 220)
 		if not w.is_empty():
 			b.add_theme_color_override("font_color", Hardcore.color_of(w))
@@ -96,16 +117,23 @@ func _select(z: String) -> void:
 	refresh()
 
 func _show_zone() -> void:
-	var hc = Hardcore.inst
+	var hc = Hardcore.inst if _hc_on() else null
 	for c in _treat.get_children():
 		c.queue_free()
-	var l: Array = hc.of_zone(_zone)
+	var pl = Game.player
 	var t := "[font_size=24][b]%s[/b][/font_size]\n" % Hardcore.ZONE_NAMES[_zone]
-	if l.is_empty():
-		t += "[color=#8fd]Повреждений нет.[/color]"
+	if pl != null and pl.data != null:
+		t += BodyArmor.zone_text(pl, _zone)
+		_repair_buttons(pl)
+	if hc == null:
+		t += "\n[color=#9ab]Раны по зонам учитываются только в Hardcore Mode. Броня работает в любом режиме: попадания снижают прочность, изношенная броня держит хуже, сломанная — не держит. Ремонт — в кузнице или мастерской, в пути — ремкомплектом.[/color]"
 		_info.text = t
 		return
-	var pl = Game.player
+	var l: Array = hc.of_zone(_zone)
+	if l.is_empty():
+		t += "\n[color=#8fd]Повреждений нет.[/color]"
+		_info.text = t
+		return
 	for inj in l:
 		var col: Color = Hardcore.color_of(inj)
 		t += "\n[color=#%s][b]%s[/b][/color] — тяжесть: [b]%s[/b]\n" % [col.to_html(false), Hardcore.TYPE_NAMES[inj.type], Hardcore.SEV_NAMES[int(inj.sev)]]
@@ -154,6 +182,20 @@ func _show_zone() -> void:
 				_treat.add_child(bt2)
 	t += "\n[color=#9ab]Целители и врачи в городах, медицинская станция дома и отдых тоже лечат.[/color]"
 	_info.text = t
+
+## A repair kit for a worn piece over this zone (repairs are also sold at the forge / workshop).
+func _repair_buttons(pl) -> void:
+	var kits: int = pl.data.inv.count("repair_kit")
+	for p in BodyArmor.zone_report(pl, _zone).pieces:
+		if float(p.dur) >= 0.999:
+			continue
+		var it: Dictionary = p.it
+		var bt := UITheme.button("🔧 Ремкомплект → %s (%d%%)%s" % [p.name, roundi(float(p.dur) * 100.0), "" if kits > 0 else " — нет ремкомплекта"], func():
+			var why := BodyArmor.repair(pl, it, true)
+			show_toast("Отремонтировано: %s" % p.name if why == "" else why, Color(0.6, 1.0, 0.7) if why == "" else Color(1.0, 0.7, 0.5))
+			refresh(), 48, 0)
+		bt.disabled = kits <= 0
+		_treat.add_child(bt)
 
 func _cast(spell_id: String, inj_id: int) -> void:
 	var pl = Game.player

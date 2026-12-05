@@ -183,6 +183,8 @@ static func deal(att, tgt, info: Dictionary) -> float:
 			if dtype in HALF_PHYSICAL:
 				armor *= 0.5
 			armor *= 1.0 - clampf(float(info.get("armor_pen", 0.0)), 0.0, 0.9)    # armour-piercing ammo
+			if BodyArmor.enabled_for(tgt):
+				armor *= BodyArmor.GENERAL_SHARE     # DEFENCE 3.0: the rest is in the body zones (take_damage)
 			amt *= 60.0 / (60.0 + maxf(0.0, armor))
 		var res: float = tgt.resist.get(dtype, 0.0)
 		if tgt.data:
@@ -484,6 +486,7 @@ static func fire_weapon(att: Actor) -> void:
 	var info := weapon_info(att)
 	info.melee = false
 	info.knock = 1.0
+	info.wera = int(b.get("era", 3))      # a musket ball and a rifle bullet meet armour differently
 	# FIREARM AI 3.0: an NPC's round (no crits) — the hero's own guns are unchanged
 	if cat == "firearm" and not att.is_player and att.data != null and att.kind == "humanoid":
 		info.amount = float(info.amount) * FirePerception.NPC_ROUND_MULT

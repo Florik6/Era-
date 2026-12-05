@@ -12,7 +12,7 @@ extends SubViewportContainer
 
 signal zone_tapped(zone: String)
 
-const ANCHORS := {"head": ["head", Vector3(0, 0.05, 0)], "chest": ["chest", Vector3(0, 0.18, 0)],
+const ANCHORS := {"head": ["head", Vector3(0, 0.05, 0)], "neck": ["neck", Vector3(0, 0.02, 0)], "chest": ["chest", Vector3(0, 0.18, 0)],
 	"abdomen": ["spine", Vector3(0, 0.04, 0)], "arm_l": ["elbow_l", Vector3(0, 0.02, 0)],
 	"arm_r": ["elbow_r", Vector3(0, 0.02, 0)], "leg_l": ["knee_l", Vector3(0, 0.12, 0)], "leg_r": ["knee_r", Vector3(0, 0.12, 0)]}
 const XRAY_SHADER := """

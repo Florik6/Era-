@@ -56,10 +56,56 @@ static func _forge(world) -> void:
 			pd.inv.add(ItemDB.create("gears", 0, 1))
 			return true
 		return false})
+	recipes.append_array(armor_repairs(world))
 	recipes.append_array(Recipes.for_station(world, "forge"))
 	recipes.append_array(Ammo.recipes_for(world, "forge"))
 	recipes.append_array(TechKnow.maintenance_recipes(world))
 	world.ui.open("craft", {"title": "Кузница", "recipes": recipes})
+
+## DEFENCE 3.0: repair worn armour (full durability for gold) and make repair kits.
+static func armor_repairs(world) -> Array:
+	var pl = world.player
+	var out: Array = []
+	var total := 0
+	var worn: Array = []
+	for s in BodyArmor.LAYER_ORDER:
+		var it: Dictionary = pl.data.inv.equipped(s)
+		if it.is_empty() or not ItemDB.base(str(it.get("base", ""))).has("armor") or BodyArmor.dur_frac(it) >= 0.999:
+			continue
+		worn.append(it)
+		var cost := BodyArmor.repair_cost(it)
+		total += cost
+		var item: Dictionary = it
+		out.append({"name": "Починить: %s (%d%% → 100%%)%s" % [ItemDB.display_name(item), roundi(BodyArmor.dur_frac(item) * 100.0), " — сломано" if BodyArmor.broken(item) else ""],
+			"desc": "Полный ремонт брони: защита снова как у новой.", "cost": {}, "gold": cost,
+			"cb": func():
+				var why := BodyArmor.repair(pl, item)
+				if why != "":
+					Events.notify.emit("Ремонт: " + why, Color(1, 0.45, 0.4))
+					Audio.play_sfx("error")
+					return false
+				Audio.play_sfx("hit_metal")
+				return true})
+	if worn.size() > 1:
+		var all_cost := total
+		out.push_front({"name": "Починить всю броню (%d предм.)" % worn.size(), "desc": "Полный ремонт всего надетого.", "cost": {}, "gold": all_cost,
+			"cb": func():
+				if pl.data.gold < all_cost:
+					Events.notify.emit("Не хватает золота", Color(1, 0.45, 0.4))
+					Audio.play_sfx("error")
+					return false
+				for it2 in worn:
+					BodyArmor.repair(pl, it2)
+				Audio.play_sfx("hit_metal")
+				return true})
+	var ore: String = ["iron_ore", "iron_ore", "gears", "gears", "circuits"][Profile.current_era]
+	out.append({"name": "Ремкомплект брони", "desc": "40% прочности в пути (самой изношенной надетой брони).", "cost": {ore: 1}, "gold": 12,
+		"cb": func():
+			if _pay(world, {ore: 1}, 12):
+				pl.data.inv.add(ItemDB.create("repair_kit", 0, 1))
+				return true
+			return false})
+	return out
 
 static func _lab(world) -> void:
 	var pd: CharData = world.player.data
@@ -108,6 +154,7 @@ static func _workshop(world) -> void:
 			Profile.milestone("craft_device")
 			return true
 		return false})
+	recipes.append_array(armor_repairs(world))
 	recipes.append_array(Recipes.for_station(world, "workshop"))
 	recipes.append_array(Ammo.recipes_for(world, "workshop"))
 	recipes.append_array(TechKnow.maintenance_recipes(world))

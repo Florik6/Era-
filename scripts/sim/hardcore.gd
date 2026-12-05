@@ -25,14 +25,14 @@ extends Node
 ##    only — it does not touch injuries.
 ## Injuries live in Profile.char.injuries (saved with the character).
 
-const ZONES := ["head", "chest", "abdomen", "arm_l", "arm_r", "leg_l", "leg_r"]
-const ZONE_NAMES := {"head": "Голова", "chest": "Грудная клетка", "abdomen": "Живот", "arm_l": "Левая рука",
+const ZONES := ["head", "neck", "chest", "abdomen", "arm_l", "arm_r", "leg_l", "leg_r"]
+const ZONE_NAMES := {"head": "Голова", "neck": "Шея", "chest": "Грудная клетка", "abdomen": "Живот", "arm_l": "Левая рука",
 	"arm_r": "Правая рука", "leg_l": "Левая нога", "leg_r": "Правая нога"}
 const TYPE_NAMES := {"cut": "Порез", "stab": "Колотая рана", "bruise": "Ушиб", "burn": "Ожог", "frost": "Обморожение",
 	"shock": "Электрическая травма", "fracture": "Перелом", "magic": "Магическое повреждение"}
 const SEV_NAMES := ["нет", "лёгкая", "средняя", "тяжёлая"]
-const ZONE_VULN := {"head": 1.35, "chest": 1.1, "abdomen": 1.2, "arm_l": 0.8, "arm_r": 0.8, "leg_l": 0.9, "leg_r": 0.9}
-const ZONE_SLOT := {"head": "head", "chest": "body", "abdomen": "body", "arm_l": "hands", "arm_r": "hands", "leg_l": "legs", "leg_r": "legs"}
+const ZONE_VULN := {"head": 1.35, "neck": 1.4, "chest": 1.1, "abdomen": 1.2, "arm_l": 0.8, "arm_r": 0.8, "leg_l": 0.9, "leg_r": 0.9}
+const ZONE_SLOT := {"head": "head", "neck": "body", "chest": "body", "abdomen": "body", "arm_l": "hands", "arm_r": "hands", "leg_l": "legs", "leg_r": "legs"}
 const HEAL_DAYS := [0.0, 0.3, 1.2, 3.0]        # natural recovery of one severity step, game days
 const INFECT_DAYS := [0.0, 0.0, 0.6, 0.35]     # untreated open wound → infection
 const WORSEN_DAYS := 0.5                       # an infected wound worsens one step
@@ -93,7 +93,9 @@ func on_hit(a, dealt: float, info: Dictionary, src, from_dir: Vector3) -> void:
 	stats.by_how[z.how] = int(stats.by_how.get(z.how, 0)) + 1
 	var zone: String = z.zone
 	var score := dealt / maxf(1.0, a.max_hp) * float(ZONE_VULN[zone]) * 5.0
-	if not a.data.inv.equipped(ZONE_SLOT[zone]).is_empty():
+	if str(info.get("armor_note", "")) != "":
+		score *= 0.85           # the worn piece took the edge off (its absorption is already in «dealt»)
+	elif not info.has("zone") and not a.data.inv.equipped(ZONE_SLOT[zone]).is_empty():
 		score *= 0.8 if dtype in Combat.PHYSICAL else 0.9
 	if info.get("crit", false):
 		score *= 1.25
@@ -114,74 +116,14 @@ func on_hit(a, dealt: float, info: Dictionary, src, from_dir: Vector3) -> void:
 
 ## Decide the body zone. Returns {zone, how: "collision"|"direction"|"environment"}.
 func zone_of(a, info: Dictionary, src, from_dir: Vector3) -> Dictionary:
-	var right: Vector3 = a.facing.cross(Vector3.UP).normalized() if a.facing.length() > 0.1 else Vector3.RIGHT
-	var sc: float = a._scale() if a.has_method("_scale") else 1.0
-	if info.get("hit_pos") is Vector3:
-		var hp: Vector3 = info.hit_pos
-		var rel: Vector3 = hp - a.global_position
-		var h := rel.y / sc
-		var lat := Vector3(rel.x, 0, rel.z).dot(right) / sc
-		return {"zone": _zone_from_point(h, lat), "how": "collision", "h": h, "lat": lat}
-	var has_src: bool = src != null and is_instance_valid(src)
-	var dtype: String = str(info.get("dtype", "slash"))
-	if not has_src or (not info.get("melee", false) and from_dir.length() < 0.1):
-		# environment: burning or frozen ground hurts the legs, lightning strikes from above
-		var side := "l" if (Engine.get_physics_frames() + stats.hits) % 2 == 0 else "r"
-		if dtype in ["fire", "ice", "poison"]:
-			return {"zone": "leg_" + side, "how": "environment"}
-		if dtype in ["lightning", "energy"]:
-			return {"zone": ["head", "chest", "arm_r"][stats.hits % 3], "how": "environment"}
-		return {"zone": ["chest", "abdomen", "leg_" + side][stats.hits % 3], "how": "environment"}
-	# estimate from the attack direction
-	var lat2 := from_dir.dot(right)
-	var src_sc: float = src._scale() if src.has_method("_scale") else 1.0
-	var src_h: float = src.global_position.y + 1.2 * src_sc
-	var dh: float = (src_h - (a.global_position.y + 1.2 * sc)) / sc
-	var w := {"head": 0.6, "chest": 1.6, "abdomen": 1.3, "arm_l": 0.9, "arm_r": 0.9, "leg_l": 0.8, "leg_r": 0.8}
-	if dh > 0.5:          # from above (big bosses, slams, high ground)
-		w.head *= 2.5
-		w.chest *= 1.4
-		w.leg_l *= 0.3
-		w.leg_r *= 0.3
-	elif dh < -0.35:      # low attackers (wolves, crawlers) bite legs
-		w.leg_l *= 3.0
-		w.leg_r *= 3.0
-		w.abdomen *= 1.3
-		w.head *= 0.15
-	if lat2 > 0.35:
-		w.arm_r *= 2.5
-		w.leg_r *= 2.0
-		w.arm_l *= 0.4
-		w.leg_l *= 0.4
-	elif lat2 < -0.35:
-		w.arm_l *= 2.5
-		w.leg_l *= 2.0
-		w.arm_r *= 0.4
-		w.leg_r *= 0.4
-	if a.blocking:
-		w.arm_l *= 2.0       # the guard arm takes what slips past the block
-	# deterministic pick from the weights (seeded by the hit, not a blind roll)
-	var total := 0.0
-	for k in w:
-		total += float(w[k])
-	var seed_v: int = hash(str(src.get_instance_id()) + ":" + str(stats.hits))
-	var roll := float(absi(seed_v) % 10000) / 10000.0 * total
-	var acc := 0.0
-	for k in ZONES:
-		acc += float(w[k])
-		if roll <= acc:
-			return {"zone": k, "how": "direction", "dh": dh, "lat": lat2}
-	return {"zone": "chest", "how": "direction"}
+	# the zone armour (DEFENCE 3.0) already picked the zone of this hit: one zone per hit
+	if str(info.get("zone", "")) in ZONES:
+		return {"zone": str(info.zone), "how": str(info.get("zone_how", "collision"))}
+	# same rules as the zone armour (point of impact, else direction / height / side)
+	return BodyArmor.zone_of(a, info, src, from_dir, stats.hits)
 
 static func _zone_from_point(h: float, lat: float) -> String:
-	var side := "r" if lat >= 0.0 else "l"
-	if h >= 1.45:
-		return "head"
-	if h >= 1.1:
-		return "arm_" + side if absf(lat) > 0.24 else "chest"
-	if h >= 0.82:
-		return "arm_" + side if absf(lat) > 0.27 else "abdomen"
-	return "leg_" + side
+	return BodyArmor.zone_from_point(h, lat)
 
 func _type_for(dtype: String, info: Dictionary, src, zone: String, score: float) -> String:
 	var limb := zone.begins_with("arm") or zone.begins_with("leg")
@@ -254,9 +196,9 @@ func add_injury(zone: String, type: String, sev: int, src_name := "") -> Diction
 static func _bleed_for(type: String, sev: int, zone: String) -> int:
 	match type:
 		"cut":
-			return sev
+			return mini(3, sev + (1 if zone == "neck" and sev >= 2 else 0))
 		"stab":
-			return mini(3, sev + (1 if zone in ["chest", "abdomen"] and sev >= 2 else 0))
+			return mini(3, sev + (1 if zone in ["chest", "abdomen", "neck"] and sev >= 2 else 0))
 		"fracture":
 			return 1 if sev >= 3 else 0
 	return 0
@@ -348,6 +290,11 @@ func inj_mods(inj: Dictionary) -> Dictionary:
 			m.spell = -0.06 * s
 			if s >= 3:
 				m.hc_st_regen = 0.2
+		"neck":
+			m.hc_st_regen = 0.08 * s      # short of breath
+			m.spell = -0.03 * s           # hard to speak the words
+			if s >= 2:
+				m.hc_st = 0.04 * s
 		"chest":
 			m.hc_st = 0.07 * s
 			m.hc_st_regen = 0.1 * s

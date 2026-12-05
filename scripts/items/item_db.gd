@@ -130,6 +130,7 @@ const BASES := {
 	"potion_big": {"name": "Великое зелье", "era": -1, "slot": "use", "effect": "heal_full", "power": 1.0, "stack": true, "value": 60},
 	"elixir_mutation": {"name": "Эликсир мутации", "era": 1, "slot": "use", "effect": "mutation", "stack": true, "value": 50},
 	"scroll_identify": {"name": "Свиток распознавания", "era": -1, "slot": "use", "effect": "identify", "stack": true, "value": 20},
+	"repair_kit": {"name": "Ремкомплект брони", "era": -1, "slot": "use", "effect": "repair_armor", "stack": true, "value": 35, "desc": "Заплаты, заклёпки, ремни: возвращает 40% прочности самой изношенной надетой брони. Полный ремонт — в кузнице или мастерской."},
 	"scroll_purify": {"name": "Свиток очищения", "era": -1, "slot": "use", "effect": "purify", "stack": true, "value": 80},
 	"relic_purifier": {"name": "Реликвия Освобождения", "era": -1, "slot": "use", "effect": "release_any", "stack": true, "value": 300},
 	"bomb_flask": {"name": "Алхимическая бомба", "era": 1, "slot": "use", "effect": "bomb", "stack": true, "value": 25},
@@ -564,6 +565,8 @@ static func describe(item: Dictionary) -> String:
 			if Ammo.is_energy(b):
 				ln += " · усиленный выстрел: %d ед., ×%d" % [Ammo.BOOST_COST, int(Ammo.BOOST_MULT)]
 			t += "[color=#ffdd88]%s[/color]\n" % ln
+	if b.has("armor") and str(b.get("slot", "")) in BodyArmor.LAYER_ORDER:
+		t += BodyArmor.item_lines(item)
 	if b.get("group", "") == "ammo":
 		t += "[color=#ffdd88]Для оружия: %s[/color]\n" % Ammo.FAMILY_WEAPONS.get(str(b.get("family", "")), "")
 		if str(b.get("desc", "")) != "":

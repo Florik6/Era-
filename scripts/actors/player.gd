@@ -454,6 +454,15 @@ func use_item(item: Dictionary) -> bool:
 			Profile.milestone("alchemy")
 		"identify":
 			ok = identify_all() > 0 or true
+		"repair_armor":
+			var worn := BodyArmor.most_worn(self)
+			if worn.is_empty():
+				Events.notify.emit("Броня цела — ремонт не нужен", Color(0.8, 0.8, 0.8))
+				return false
+			BodyArmor.apply_kit(worn)
+			refresh_gear()
+			Events.notify.emit("Отремонтировано: %s — %d%%" % [str(worn.get("name", ItemDB.base(str(worn.base)).get("name", ""))), roundi(BodyArmor.dur_frac(worn) * 100.0)], Color(0.7, 1.0, 0.8))
+			Audio.play_sfx("hit_metal", global_position, -6.0)
 		"purify":
 			ok = purify("purify")
 		"release_any":

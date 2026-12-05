@@ -42,12 +42,14 @@ func _show(tab: String) -> void:
 		_body.add_child(UITheme.label("Здоровье %d / %d" % [int(pl.hp), int(pl.max_hp)], 20, UITheme.TEXT, "bold"))
 		_body.add_child(UITheme.bar(pl.hp, pl.max_hp, Color(0.86, 0.2, 0.22), 16))
 		_body.add_child(UITheme.label("Выносливость %d / %d · Мана %d / %d" % [int(pl.stamina), int(pl.max_stamina), int(pl.mana), int(pl.max_mana)], 17, UITheme.TEXT_DIM))
+	if pl and pl.data:
+		var wt := BodyArmor.total_weight(pl)
+		var mal := BodyArmor.speed_malus(pl)
+		_body.add_child(UITheme.label("Вес брони: %.1f%s" % [wt, (" · замедление −%d%%" % roundi(mal * 100.0)) if mal > 0.0 else " · не мешает движению"], 17, UITheme.TEXT_DIM))
 	var hc = Hardcore.inst
 	if hc == null or not hc.enabled():
-		_body.add_child(UITheme.wrap_label("Обычный режим: отдельные ранения не учитываются. Анатомическое меню доступно только в Hardcore Mode.", 17, UITheme.TEXT_DIM))
-		var ab := UITheme.button("Анатомия (только Hardcore)", Callable(), 56, 320)
-		ab.disabled = true
-		_body.add_child(ab)
+		_body.add_child(UITheme.wrap_label("Обычный режим: отдельные ранения не учитываются, но броня защищает по зонам тела и изнашивается.", 17, UITheme.TEXT_DIM))
+		_body.add_child(UITheme.button("Анатомия и броня", func(): manager.open("anatomy"), 56, 320))
 		return
 	var l: Array = hc.list()
 	var rt := UITheme.rich()
@@ -62,4 +64,4 @@ func _show(tab: String) -> void:
 			lines.push_front("[color=#ff6b5a][b]Нестабильное состояние: остановите кровотечение и обработайте раны![/b][/color]")
 		rt.text = "\n".join(lines)
 	_body.add_child(rt)
-	_body.add_child(UITheme.button("Анатомия", func(): manager.open("anatomy"), 60, 320))
+	_body.add_child(UITheme.button("Анатомия и броня", func(): manager.open("anatomy"), 60, 320))
