@@ -493,6 +493,9 @@ func line_clear(t, d: float) -> bool:
 	var L := from.distance_to(to)
 	var ok := true
 	if L > 1.0:
+		# the rounds scatter: around a townsman the clear corridor widens with distance by two sigma
+		# of the shooter's real spread — a miss must not find him (friends keep the narrow margin)
+		var spread := tan(deg_to_rad(minf(aim_sigma(t), 20.0)))
 		for a in Game.actors_near((from + to) * 0.5, L * 0.5 + 11.5):
 			if a == n or a == t or a.is_dead:
 				continue
@@ -506,7 +509,8 @@ func line_clear(t, d: float) -> bool:
 			var along := (cp - from).length()
 			if along < 0.6 or (along > L - 0.4 and not _civilian(a)):
 				continue
-			if Vector2(ac.x - cp.x, ac.z - cp.z).length() < a.radius() + 0.5:
+			var cone := along * spread * 2.0 if _civilian(a) else 0.0
+			if Vector2(ac.x - cp.x, ac.z - cp.z).length() < a.radius() + 0.5 + cone:
 				ok = false
 				break
 	_lof[id] = [now, ok]
@@ -575,6 +579,11 @@ func fire_control(t, d: float, delta: float) -> bool:
 
 ## A human aiming error in degrees: skill, target movement, recoil within the burst, night, own movement.
 func aim_error(t) -> float:
+	var sigma := aim_sigma(t)
+	return clampf(randfn(0.0, sigma), -sigma * 2.5, sigma * 2.5)
+
+## How widely this shooter's rounds scatter right now (one sigma, degrees).
+func aim_sigma(t) -> float:
 	var m := float(n.mastery_lvl())
 	var sigma := maxf(1.2, 5.0 - 0.22 * m)
 	var sp := Vector2(t.velocity.x, t.velocity.z).length()
@@ -586,7 +595,7 @@ func aim_error(t) -> float:
 		sigma *= 1.25
 	if n.statuses.has("blind"):
 		sigma *= 2.5
-	return clampf(randfn(0.0, sigma), -sigma * 2.5, sigma * 2.5)
+	return sigma
 
 ## Out of rounds: shout once (the brain swaps to a sidearm / blade or backs off).
 func out_of_ammo() -> void:

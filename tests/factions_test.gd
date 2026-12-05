@@ -283,12 +283,14 @@ class H:
 				var np: Vector3 = spot + away.normalized() * 6.5
 				np.y = s.global_position.y
 				s.global_position = np
+				s.home = np          # its post is here now: it must not walk back toward the papers (and the hero)
 			s.facing = away.normalized()
 			s.move_input = Vector3.ZERO
 			s.move_vel = Vector3.ZERO
 			s.velocity = Vector3.ZERO
 			if s.brain:
 				s.brain.think_t = 9999.0
+				s.brain.goal = "idle"
 				if s.brain.get("path") != null:
 					s.brain.path = []
 				# a gunman also glances around on his own (Firearm AI 3.0): this check

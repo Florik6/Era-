@@ -76,6 +76,11 @@ class H:
 
 	func _dmg(t, amount: float, src, dtype: String) -> void:
 		log_dmg.append([Engine.get_physics_frames(), t, amount, src, dtype])
+		if OS.get_environment("DEF_DEBUG") != "" and src != null and src == watch and t != pl and t is NPC:
+			var tg = src.brain.target if src.get("brain") != null else null
+			print("  civdbg victim=%s role=%s dtype=%s amt=%.0f d=%.1f gunman_target=%s gunman_goal=%s victim_target=%s" % [str(t.display_name), str(t.get("role")), dtype, amount,
+				src.global_position.distance_to(t.global_position), str(tg.display_name) if tg != null and is_instance_valid(tg) else "-",
+				str(src.brain.get("goal")) if src.get("brain") != null else "-", str(t.brain.target.display_name) if t.get("brain") != null and t.brain.target != null and is_instance_valid(t.brain.target) else "-"])
 
 	func _node_added(nd: Node) -> void:
 		if nd is Projectile and watch != null and is_instance_valid(watch) and nd.src == watch:

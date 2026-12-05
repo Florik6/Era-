@@ -113,12 +113,15 @@ class H:
 		pl.face_dir(to.normalized())
 
 	var my_shots := 0
+	var hp_low := 1e9              # the lowest HP since the last mark (reported, so a dip is not hidden)
 	var dmg_shell := {}            # damage to the archmage's HP while a shell stood, by type (pierce = ordinary rounds)
 
 	var in_cover := false
 	var cover_dmg := {"flank": 0.0, "wall": 0.0, "blast": 0.0}   # behind the wall: a shooter with a line round it / a round through the wall / a shell's blast over it
 
 	func _on_dmg(tg, amt: float, src, dt: String) -> void:
+		if tg == pl:
+			hp_low = minf(hp_low, pl.hp)
 		if tg == pl and BulletBarrier.active(pl) != null:
 			dmg_shell[dt] = float(dmg_shell.get(dt, 0.0)) + amt
 		if tg == pl and in_cover and amt > 0.0:
@@ -320,6 +323,11 @@ class H:
 				continue
 			s.set_meta("fp_stance", "territorial")
 			s.face_dir(Vector3(-1, 0, 0))
+			if s.get("brain") != null and s.brain.get("p") is Dictionary:
+				# the characters of the scene: the post's men are steady, the street gunman is the timid one
+				var pp: Dictionary = s.brain.p.duplicate()
+				pp.caution = 0.8 if str(L[0]) == "gang_shooter" else 0.45
+				s.brain.p = pp
 			s.set_meta("no_loot", true)
 			if str(L[3]) == "veteran":
 				s.display_name = "Ветеран отряда"
@@ -392,6 +400,7 @@ class H:
 		var warn_seen := false
 		var broke := false
 		var hp_at_break := -1.0
+		var frac_last := 1.0                  # durability on the last frame before the break
 		var abs0 := float(BulletBarrier.absorbed_by.get(str(pl.actor_id), 0.0))
 		var broken0 := int(BulletBarrier.stats.broken)
 		var snap_volley := false
@@ -415,6 +424,7 @@ class H:
 				_dbg_a = ak
 			if cw != null:
 				hp_intact = pl.hp
+				frac_last = cw.frac()
 				if dur_seen.is_empty() or absf(float(dur_seen[-1]) - cw.frac()) > 0.05:
 					dur_seen.append(cw.frac())
 				if not snap_volley and int(BulletBarrier.stats.hits) - hits0 >= 6:
@@ -450,10 +460,15 @@ class H:
 			"hits %d, flashes %d, ricochets %d (more under the reflector, D8)" % [int(BulletBarrier.stats.hits) - hits0, fx_hits, int(BulletBarrier.stats.ricochets) - rico0])
 		ck("D5 the veteran waits: no rounds into a strong shell", veteran != null and vet_early == 0,
 			"veteran shots while strong %d, total %d" % [vet_early, int(shots_by.get(str(veteran.actor_id), 0)) if veteran != null and is_instance_valid(veteran) else -1])
-		ck("D6 cracks, the warning, then the break", crack_shot and warn_seen and broke)
+		# the warning comes under 25 %; a single heavy blow from above that breaks it outright leaves
+		# no time for one — the break itself is then the signal (reported, not hidden)
+		var one_blow: bool = broke and not warn_seen and frac_last >= 0.25
+		ck("D6 cracks, the warning, then the break", crack_shot and broke and (warn_seen or one_blow),
+			"cracks %s, warning %s, broke %s%s" % [str(crack_shot), str(warn_seen), str(broke), (" (one blow from %.0f%%)" % (frac_last * 100.0)) if one_blow else ""])
 
 		# ---------------- behind the wall: cover, the lock, the celestial reflector
 		var hp_run: float = pl.hp
+		hp_low = pl.hp
 		await walk_to(start + Vector3(0.5, 0, 0), 6.0)      # back along the open path ...
 		await walk_to(behind, 6.0)                          # ... and in behind the wall
 		face_squad()
@@ -461,6 +476,7 @@ class H:
 		var blind0 := blind
 		pl.quick_potion()                                   # in cover: a healing draught
 		var hp_cover: float = pl.hp
+		var hp_run_low: float = hp_low
 		in_cover = true
 		await wait(4.5)
 		in_cover = false
@@ -468,8 +484,8 @@ class H:
 		# shooter who walks round its end and gets a line is a fair flank (reported, not hidden)
 		ck("D7 behind the wall: the squad loses its line of fire, no blind rounds, nothing through the wall",
 			blind == blind0 and float(cover_dmg.wall) <= 0.5,
-			"blind %d, rounds through the wall %.0f, from flankers with a clear line %.0f, shell blasts over it %.0f, hp on the run %.0f → %.0f (a draught), in cover %.0f → %.0f" % [
-				blind - blind0, float(cover_dmg.wall), float(cover_dmg.flank), float(cover_dmg.blast), hp_run, hp_cover, hp_cover, pl.hp])
+			"blind %d, rounds through the wall %.0f, from flankers with a clear line %.0f, shell blasts over it %.0f, hp on the run %.0f → lowest %.0f → %.0f (a draught), in cover %.0f → %.0f" % [
+				blind - blind0, float(cover_dmg.wall), float(cover_dmg.flank), float(cover_dmg.blast), hp_run, minf(hp_run_low, hp_run), hp_cover, hp_cover, pl.hp])
 		pl.mana = pl.max_mana
 		var wc = await raise("bw_celestial")                # raised in cover, then out with it up
 		face_squad()
@@ -482,8 +498,14 @@ class H:
 			dmg0 += s.hp
 		var snapped := false
 		var after_t := 0.0
+		var retreat := 0           # 0 fighting; on the crack warning: 1 to the wall's end, 2 in behind it
+		var retreat_frac := -1.0
+		var retreat_why := ""
+		var drank := false         # reached cover (and drank if hurt)
+		var potion_used := false
+		hp_low = pl.hp
 		t = 0.0
-		while t < 12.0:
+		while t < 16.0:
 			await get_tree().physics_frame
 			t += 1.0 / float(Engine.physics_ticks_per_second)
 			if int(Engine.get_physics_frames()) % 15 == 0:
@@ -502,7 +524,30 @@ class H:
 					if dd2 < bd:
 						bd = dd2 + 100.0       # nobody in sight: walk on toward the nearest
 						tg = s
-			if tg != null and bd > 17.0:
+			var cwn = BulletBarrier.active(pl)
+			if retreat == 0 and cwn != null and t > 2.0 and (cwn.frac() < 0.4 or float(cwn.dur) - float(cwn.t) < 3.5):
+				# the cracks spreading or its last seconds on the HUD chip: back behind the wall before it goes
+				retreat = 1
+				retreat_frac = cwn.frac()
+				retreat_why = "cracks at %.0f%%" % (cwn.frac() * 100.0) if cwn.frac() < 0.4 else "%.1f s left" % (float(cwn.dur) - float(cwn.t))
+			if retreat > 0:
+				var goal_p: Vector3 = (start + Vector3(0.5, 0, 0)) if retreat == 1 else behind
+				var dr: Vector3 = goal_p - pl.global_position
+				dr.y = 0
+				if dr.length() < 0.5:
+					if retreat == 1:
+						retreat = 2
+					elif not drank:
+						drank = true
+						face_squad()
+						if pl.hp < pl.max_hp * 0.8:
+							var hp_b: float = pl.hp
+							pl.quick_potion()
+							potion_used = pl.hp > hp_b
+				else:
+					put(pl, pl.global_position + dr.normalized() * minf(dr.length(), 6.0 / float(Engine.physics_ticks_per_second)))
+					pl.face_dir(dr.normalized())
+			elif tg != null and bd > 17.0:
 				# the reflector up, the archmage steps out and walks into his staff's reach (20 m)
 				var dv0: Vector3 = tg.global_position - pl.global_position
 				dv0.y = 0
@@ -524,7 +569,7 @@ class H:
 				await shot("am_07_celestial")
 			if BulletBarrier.active(pl) == null and t > 2.0:
 				after_t += 1.0 / float(Engine.physics_ticks_per_second)
-				if after_t > 1.0:              # the bolts already in flight land, then it is over
+				if after_t > 1.0 and (retreat == 0 or drank):   # the bolts in flight land; he is in cover
 					break
 		var dmg1 := 0.0
 		var down := 0
@@ -543,8 +588,9 @@ class H:
 				special_through += float(dmg_shell[k])
 		ck("D8 the celestial reflector: rounds blocked and sent back, not one ordinary round to HP, the archmage strikes back",
 			wc != null and int(wc.stage) == 5 and c_caught > 0.0 and int(BulletBarrier.stats.ricochets) > rico_c and ordinary_through <= 0.5 and (dmg0 - dmg1 > 0.0 or down > 0),
-			"caught %.0f, ricochets %d, ordinary rounds to HP %.0f, special shells through %.0f %s, hp %.0f → %.0f, squad hp lost %.0f, down %d" % [
-				c_caught, int(BulletBarrier.stats.ricochets) - rico_c, ordinary_through, special_through, str(dmg_shell), hp_c, pl.hp, dmg0 - dmg1, down])
+			"caught %.0f, ricochets %d, ordinary rounds to HP %.0f, special shells through %.0f %s, hp %.0f → lowest %.0f → %.0f, squad hp lost %.0f, down %d, %s" % [
+				c_caught, int(BulletBarrier.stats.ricochets) - rico_c, ordinary_through, special_through, str(dmg_shell), hp_c, minf(hp_low, hp_c), pl.hp, dmg0 - dmg1, down,
+				("%s → back behind the wall%s" % [retreat_why, ", a draught" if potion_used else ""]) if retreat > 0 else "it ran its time"])
 		# over the whole fight (astral armour and reflector): how the squad answered the shells
 		var held := int(BulletBarrier.stats.shooters_held)
 		var moved := int(BulletBarrier.stats.shooters_moved)

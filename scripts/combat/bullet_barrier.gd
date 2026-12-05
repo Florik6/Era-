@@ -503,8 +503,9 @@ static func _ricochet(o, info: Dictionary, at: Vector3, nrm: Vector3, kind: Stri
 	var out := incoming - 2.0 * incoming.dot(nrm) * nrm
 	if out.dot(nrm) < 0.15:
 		out = (out + nrm * 0.6).normalized()
-	# a random deviation: the bullet flies off into space, it is not steered at anyone
-	out = out.rotated(Vector3.UP, deg_to_rad(randf_range(-35.0, 35.0)))
+	# a random deviation: the bullet flies off into space, it is not steered at anyone — and never
+	# straight back along its own line either (a head-on hit would mirror it into the shooter)
+	out = out.rotated(Vector3.UP, deg_to_rad(randf_range(8.0, 35.0) * (1.0 if randf() < 0.5 else -1.0)))
 	out.y = clampf(out.y + randf_range(-0.12, 0.25), -0.25, 0.6)
 	out = out.normalized()
 	var inf := {"amount": amount * 0.4, "dtype": str(info.get("dtype", "pierce")), "melee": false, "knock": 0.5, "ricochet": true,

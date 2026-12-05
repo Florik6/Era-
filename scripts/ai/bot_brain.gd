@@ -47,6 +47,7 @@ var _ward_shift = null          # open ground, no cover: a new angle on the shie
 var _ward_holding := false      # this frame he holds fire against a barrier (skills too)
 var _ward_probed := {}          # mages whose shells he has already tried his rounds on
 var _ward_probe_t := 0.0        # the one burst a green shooter fires before he believes it
+var _ward_probe_wall := 0.0     # how long he has been looking at this shell
 var fp: FirePerception = null   # FIREARM AI 3.0: what an armed NPC really knows (created when it holds a gun)
 var _fp_pt := Vector3.INF
 var _fp_pt_t := 0.0
@@ -1029,9 +1030,17 @@ func _ward_hold(t, d: float, _delta: float) -> bool:
 	if not _ward_probed.has(tid):
 		_ward_probed[tid] = true       # once per mage: next time he knows what his rounds will do
 		_ward_probe_t = 0.0 if n.get("elite") == true else randf_range(0.6, 1.0)
+		_ward_probe_wall = 0.0
 	if _ward_probe_t > 0.0:
-		_ward_probe_t -= _delta
-		return false
+		# the burst's time runs only while he is actually on the trigger (aiming / firing): a shooter
+		# still turning or taking aim has not seen his rounds hit anything yet — but he watches the
+		# others' rounds too, so after 3 s he has seen enough either way
+		_ward_probe_wall += _delta
+		if fp == null or fp.state in [FirePerception.AIMING, FirePerception.FIRING]:
+			_ward_probe_t -= _delta
+		if _ward_probe_wall < 3.0:
+			return false
+		_ward_probe_t = 0.0
 	if _ward_seen != st:
 		_ward_seen = st
 		_ward_cover_t = 0.0
