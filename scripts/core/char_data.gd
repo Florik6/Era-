@@ -38,6 +38,8 @@ var techniques: Array = []   # Legendary Arts learnt (kept across eras)
 var shinobi: Array = []      # Shinobi Arts mastered (0.17.0)
 var shinobi_ctrl := {}       # discipline index -> energy control experience
 var shinobi_train := {}      # technique id -> training sessions done
+var ward := {}               # «Магия защиты» mastery {lvl, xp, pts} (Defence 3.0)
+var wards: Array = []        # learnt barrier stages and supporting skills (DBWards)
 var tech_pts := 0          # points of cognition
 var tech_mem := {"eras": [0], "schemas": [], "training": [], "maint": []}   # Historical Knowledge Memory
 
@@ -52,6 +54,7 @@ func setup_class(cid: String) -> void:
 		learn_school(s)
 	if cid == "mage":
 		schools.fire.lvl = 2
+		DBWards.open_school(self)      # a mage starts knowing the first steps of protective magic
 
 func mastery_of(cat: String) -> Dictionary:
 	if not mastery.has(cat):
@@ -292,6 +295,8 @@ func knows_ability(id: String) -> bool:
 			return id in spells
 		"technique":
 			return id in techniques or id in shinobi
+		"ward":
+			return id in wards
 	return false
 
 ## Why an ability cannot be learned now ("" = it can).
@@ -306,6 +311,8 @@ func ability_block(id: String) -> String:
 		return bt if bt != "" else "осваивается тренировками («Искусства шиноби»)"
 	if str(e.kind) == "technique":
 		return DBTechniques.block_learn(self, id)
+	if str(e.kind) == "ward":
+		return DBWards.block_learn(self, id)
 	match str(e.kind):
 		"class":
 			if e.cls != class_id:
@@ -354,6 +361,8 @@ func learn_ability(id: String) -> bool:
 		return false          # only through training sessions
 	if str(e.kind) == "technique":
 		return DBTechniques.learn(self, id)
+	if str(e.kind) == "ward":
+		return DBWards.learn(self, id)
 	match str(e.kind):
 		"class":
 			class_pts -= int(e.cost)
@@ -498,6 +507,9 @@ func known_actives(cat: String) -> Array:
 	for id in shinobi:
 		if DBShinobi.has(str(id)) and not id in out:
 			out.append(id)
+	for id in wards:
+		if str(DBWards.get_w(str(id)).get("type", "")) == "active" and not id in out:
+			out.append(id)
 	return out
 
 ## Fill empty slots with sensible defaults (actives first, then spells).
@@ -577,7 +589,8 @@ func to_dict() -> Dictionary:
 		"class_pts": class_pts, "class_skills": class_skills, "spells": spells, "knowledge": knowledge, "ab_page": ab_page,
 		"saved_sets": saved_sets, "favorites": favorites, "vitals": vitals,
 		"tech": tech, "tech_cats": tech_cats, "tech_models": tech_models, "tech_skills": tech_skills, "tech_pts": tech_pts, "tech_mem": tech_mem, "techniques": techniques,
-		"arts_slots": arts_slots, "shinobi": shinobi, "shinobi_ctrl": shinobi_ctrl, "shinobi_train": shinobi_train}
+		"arts_slots": arts_slots, "shinobi": shinobi, "shinobi_ctrl": shinobi_ctrl, "shinobi_train": shinobi_train,
+		"ward": ward, "wards": wards}
 
 func from_dict(d: Dictionary) -> void:
 	name = d.get("name", name)
@@ -641,6 +654,13 @@ func from_dict(d: Dictionary) -> void:
 		ab_page = 0
 	shinobi_ctrl = d.get("shinobi_ctrl", {})
 	shinobi_train = d.get("shinobi_train", {})
+	ward = d.get("ward", {})
+	for k3 in ["lvl", "xp", "pts"]:
+		if ward.has(k3):
+			ward[k3] = int(ward[k3])
+	wards = d.get("wards", [])
+	if ward.is_empty() and class_id == "mage":
+		DBWards.open_school(self)      # saves from before 0.19.0: a mage knows the first steps
 	tech_pts = int(d.get("tech_pts", 0))
 	tech_mem = d.get("tech_mem", {"eras": [0], "schemas": [], "training": [], "maint": []})
 	for k2 in ["eras", "schemas", "training", "maint"]:

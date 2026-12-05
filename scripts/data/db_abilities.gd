@@ -107,10 +107,12 @@ static func get_ab(id: String) -> Dictionary:
 		return DBTechniques.get_t(id)
 	if e.is_empty() and id.begins_with("sh_"):
 		return DBShinobi.get_t(id)
+	if e.is_empty() and id.begins_with("bw_"):
+		return DBWards.get_w(id)
 	return e
 
 static func has(id: String) -> bool:
-	return all().has(id) or (id.begins_with("lt_") and DBTechniques.has(id)) or (id.begins_with("sh_") and DBShinobi.has(id))
+	return all().has(id) or (id.begins_with("lt_") and DBTechniques.has(id)) or (id.begins_with("sh_") and DBShinobi.has(id)) or (id.begins_with("bw_") and DBWards.has(id))
 
 static func of_kind(k: String) -> Array:
 	return all().values().filter(func(e): return e.kind == k)

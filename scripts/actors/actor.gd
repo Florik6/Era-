@@ -1236,6 +1236,23 @@ func take_damage(info: Dictionary) -> float:
 			if hook("last_blade") > 0.0:
 				apply_status("last_blade", 2.5)
 		return 0.0
+	# DEFENCE 3.0: a bullet barrier meets the hit before anything else (deflection,
+	# block, armour, wounds, HP); fully absorbed — no damage, no wound, no armour wear
+	if not BulletBarrier.wards.is_empty():
+		var before_w: float = float(info.get("amount", 0.0))
+		var fd := Vector3.ZERO
+		if src and is_instance_valid(src):
+			fd = src.global_position - global_position
+			fd.y = 0
+			fd = fd.normalized()
+		var left_w := BulletBarrier.absorb(self, info, before_w, fd)
+		if left_w < before_w:
+			if src and is_instance_valid(src):
+				add_aggro(src)
+				last_attacker = src
+			if left_w <= 0.01:
+				return 0.0
+			info.amount = left_w
 	# deflection (staff spin, air shield, wind throne): projectiles bounce off
 	if statuses.has("deflect") and info.get("proj", "") != "":
 		var dfl: Dictionary = statuses.deflect

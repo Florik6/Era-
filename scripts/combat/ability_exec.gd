@@ -48,6 +48,10 @@ static func block_reason(a: Actor, id: String, aim := Vector3.ZERO) -> String:
 		var nb := DBShinobi.need_block(a, e)
 		if nb != "":
 			return nb
+	if e.kind == "ward":
+		var wb := BulletBarrier.block_reason(a, e)
+		if wb != "":
+			return wb
 	if e.kind == "weapon" and a.mastery_cat() != e.cat:
 		return "нужно оружие: %s" % ItemDB.CAT_NAMES.get(e.cat, e.cat)
 	var tk := TechKnow.skill_block(a, e)
@@ -180,10 +184,14 @@ static func _start(a: Actor, e: Dictionary, aim: Vector3, power: float, free: bo
 	var tier: int = int(e.get("tier", 0))
 	var steady: bool = tier >= 5 and a.hook("high_focus") > 0.0
 	var payload := {"anim": anim, "ab": e.id, "steady": steady, "cb": func(): _run(a, e, aim, power, free)}
-	var nm := "spell" if e.kind in ["spell", "technique"] else "skill"
+	var nm := "spell" if e.kind in ["spell", "technique", "ward"] else "skill"
+	if e.kind == "ward":
+		BulletBarrier.prepare(a, e, ct)       # Неактивен → Подготовка (an interrupted cast drops back)
 	if ct > 0.06:
 		a.start_action(nm, ct + 0.25, ct / (ct + 0.25), payload)
-		if e.kind == "technique":
+		if e.kind == "ward":
+			pass
+		elif e.kind == "technique":
 			ArtsFX.charge(a, e, ct)
 		else:
 			SpellVFX.fx("charge", e, {"a": a, "dur": ct})
@@ -230,6 +238,8 @@ static func stamina_cost(a: Actor, e: Dictionary) -> float:
 
 static func mana_cost(a: Actor, e: Dictionary) -> float:
 	var m := float(e.get("mana", 0.0))
+	if e.kind == "ward":
+		return BulletBarrier.mana_cost(a, e)
 	if e.kind == "technique":
 		var sm: float = DBShinobi.cost_mult(a, e) if str(e.get("sys", "")) == "shinobi" else 1.0
 		return roundf(maxf(m * ArtsFX.cost_mult(a, e) * sm, m * COST_FLOOR))
@@ -253,12 +263,16 @@ static func mana_cost(a: Actor, e: Dictionary) -> float:
 	return roundf(maxf(m, float(e.get("mana", 0.0)) * COST_FLOOR))
 
 static func cooldown(a: Actor, e: Dictionary) -> float:
+	if e.kind == "ward":
+		return BulletBarrier.cooldown(a, e)
 	var cd := float(e.get("cd", 2.0))
 	if e.kind == "spell" and int(e.tier) <= 4 and a.hook("catalyst") > 0.0:
 		cd *= 0.85
 	return cd
 
 static func cast_time(a: Actor, e: Dictionary) -> float:
+	if e.kind == "ward":
+		return BulletBarrier.cast_time(a, e)
 	var ct := float(e.get("cast", 0.0)) * ArtsFX.cast_mult(a) * (DBShinobi.cast_mult(a, e) if str(e.get("sys", "")) == "shinobi" else 1.0)
 	if e.kind == "spell":
 		if int(e.tier) <= 2:
@@ -513,6 +527,7 @@ static func _component(a: Actor, e: Dictionary, f: Dictionary, aim: Vector3, pow
 		"light_orb": _c_light_orb(a, e, f)
 		"reveal": _c_reveal(a, e, f)
 		"cataclysm": Cataclysm.run(a, e, f, aim, power)
+		"barrier": BulletBarrier.raise(a, e)
 		_: ArtsFX.run(a, e, f, aim, power)
 
 # ============================================================ components

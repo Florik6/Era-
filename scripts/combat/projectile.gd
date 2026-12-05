@@ -160,6 +160,8 @@ func _physics_process(delta: float) -> void:
 			continue
 		if src != null and is_instance_valid(src) and not Game.can_damage(src, a):
 			continue
+		if info.get("ricochet", false) and BulletBarrier.ricochet_spares(a):
+			continue          # a ricochet off a barrier never hurts townsfolk
 		var c: Vector3 = a.global_position + Vector3(0, 0.9 * a._scale(), 0)
 		var closest := Geometry3D.get_closest_point_to_segment(c, from, to)
 		var dv := c - closest

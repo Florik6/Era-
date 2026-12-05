@@ -1136,7 +1136,81 @@ def S_art_ascend():
     return np.tanh(1.4 * x) * eadsr(t, 1.8, 0.1, 0.3, 0.9, 0.2)
 
 
+
+# --- PLAYER DEFENCE 3.0: bullet barriers -------------------------------------
+def S_ward_up():
+    """Barrier activation: a rising glassy chord with a soft air swell."""
+    t = T(0.9)
+    x = np.zeros_like(t)
+    for i, f in enumerate((392.0, 587.33, 783.99, 1174.66)):
+        seg = T(0.9 - i * 0.05)
+        sw = 1.0 + 0.04 * np.minimum(seg / 0.3, 1.0)
+        place(x, 0.22 * np.sin(TAU * f * sw * seg) * eadsr(seg, 0.35, 0.04, 0.15, 0.6, 0.35), int(i * 0.05 * SR))
+    x += 0.25 * ffilt(N(len(t)), lo=1500, hi=7000) * np.sin(np.pi * np.clip(t / 0.6, 0, 1)) ** 2
+    x += 0.2 * fm(t, 196.0, 2.0, 1.2, 0.5)
+    return x
+
+
+def S_ward_hum():
+    """Sustain pulse: a quiet humming shimmer (played every few seconds while a barrier holds)."""
+    t = T(1.2)
+    env = np.sin(np.pi * t / 1.2) ** 2
+    x = 0.4 * np.sin(TAU * 110.0 * t) * (1.0 + 0.3 * np.sin(TAU * 5.0 * t))
+    x += 0.25 * np.sin(TAU * 220.5 * t) + 0.12 * np.sin(TAU * 661.0 * t + 0.4 * np.sin(TAU * 3.0 * t))
+    x += 0.1 * ffilt(N(len(t)), lo=2000, hi=6000)
+    return x * env
+
+
+def S_ward_hit():
+    """A bullet stopped by the barrier: a hard glassy ping, a tiny thud and sparkle."""
+    t = T(0.5)
+    x = 0.55 * metal(t, 1850.0, taus=(0.25, 0.16, 0.1, 0.06, 0.04))
+    x += 0.35 * thump(t, 260, 120, 0.03)
+    x += 0.3 * ffilt(N(len(t)), lo=3500, hi=10000) * eperc(t, 0.0005, 0.03)
+    return x
+
+
+def S_ward_ricochet():
+    """A ricochet off the barrier: ping plus a falling whizz flying away."""
+    t = T(0.7)
+    x = 0.4 * metal(t, 2300.0, taus=(0.18, 0.12, 0.08, 0.05, 0.03))
+    f = expsweep(t, 3200.0, 900.0, 0.55)
+    ph = TAU * np.cumsum(f) / SR
+    x += 0.35 * np.sin(ph) * eperc(t, 0.02, 0.18) * (1.0 + 0.4 * np.sin(TAU * 30.0 * t))
+    x += 0.15 * ffilt(N(len(t)), lo=2500, hi=8000) * eperc(t, 0.01, 0.12)
+    return x
+
+
+def S_ward_crack():
+    """Heavy damage warning: crackling glass and a strained low tone."""
+    t = T(0.8)
+    x = np.zeros_like(t)
+    for _ in range(22):
+        at = rng.uniform(0, 0.45)
+        f = rng.uniform(1800, 6000)
+        seg = T(0.08)
+        place(x, rng.uniform(0.1, 0.3) * np.sin(TAU * f * seg) * eperc(seg, 0.0005, 0.015), int(at * SR))
+    x += 0.35 * np.sin(TAU * expsweep(t, 180.0, 120.0, 0.8).cumsum() / SR) * eadsr(t, 0.5, 0.02, 0.2, 0.6, 0.25)
+    return x
+
+
+def S_ward_break():
+    """The barrier shatters: a burst of glass shards, an airy release and a low boom."""
+    t = T(1.3)
+    x = np.zeros_like(t)
+    for _ in range(60):
+        at = rng.uniform(0, 0.35) ** 1.4
+        f = rng.uniform(1500, 8000)
+        seg = T(0.15)
+        place(x, rng.uniform(0.08, 0.3) * np.sin(TAU * f * seg) * eperc(seg, 0.0005, 0.03), int(at * SR))
+    x += 0.5 * ffilt(N(len(t)), lo=1200, hi=9000) * eperc(t, 0.001, 0.12)
+    x += 0.55 * thump(t, 140, 40, 0.18)
+    x += 0.2 * whoosh(1.3, 3000, 400, 1.0, 0.35)
+    return x
+
 SFX = {
+    "ward_up": S_ward_up, "ward_hum": S_ward_hum, "ward_hit": S_ward_hit, "ward_ricochet": S_ward_ricochet,
+    "ward_crack": S_ward_crack, "ward_break": S_ward_break,
     "parry_ring": S_parry_ring, "impact_heavy": S_impact_heavy, "slash_air": S_slash_air, "ground_crack": S_ground_crack,
     "ultimate_boom": S_ultimate_boom, "elec_crackle": S_elec_crackle, "ice_crack": S_ice_crack, "dark_hum": S_dark_hum,
     "time_warp": S_time_warp, "dash_whoosh": S_dash_whoosh,
