@@ -335,6 +335,7 @@ class H:
 			Profile.current_era == 3 and int(pl.weapon().get("rarity", 0)) >= 5 and squad.size() == 6 and "bw_astral" in pl.data.wards and "bw_celestial" in pl.data.wards,
 			"staff %s, squad %d, wards %s" % [str(pl.weapon().get("name", pl.weapon().get("base", ""))), squad.size(), str(pl.data.wards.filter(func(x): return DBWards.get_w(str(x)).type == "active"))])
 		face_squad()
+		await wait(1.5)                 # the camera settles on him after the move
 		await shot("am_01_post")
 
 		# ---------------- the reason: a warning, the archmage stays
