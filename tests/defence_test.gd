@@ -380,7 +380,7 @@ class H:
 				purge([n])
 		var fp = n.brain.fp if n.get("brain") != null and n.brain.has_method("_fp_on") and n.brain._fp_on() else null
 		var st: String = fp.state_name() if fp != null else "?"
-		ck("B1 a gunman behind a wall: no detection, not one shot through it", shots.size() == 0 and shots_blind == 0 and not st in ["hostile", "aiming", "firing"], "state %s, shots %d, blind %d" % [st, shots.size(), shots_blind])
+		ck("B1 a gunman behind a wall: no detection, not one shot through it", shots.size() == 0 and shots_blind == 0 and not st in ["hostile", "aiming", "firing"], "state %s, shots %d, blind %d; hero %.1f m from his spot, y %.1f / ground %.1f, wall %s" % [st, shots.size(), shots_blind, Vector2(pl.global_position.x - spot.x, pl.global_position.z - spot.z).length(), pl.global_position.y, w.ground_height(pl.global_position), str(is_instance_valid(wall))])
 		wall.queue_free()
 		await frames(2)
 		var first := -1
@@ -721,7 +721,7 @@ class H:
 			if cw != null:
 				min_frac = minf(min_frac, cw.frac())
 			if OS.get_environment("DEF_DEBUG") != "" and i % 30 == 0:
-				print("  dbg t=%.1f d=%.1f act=%s plhp=%.0f ehp=%.0f goal=%s fp=%s ward=%s" % [i / 60.0, pl.global_position.distance_to(e.global_position), str(pl.act.get("id", pl.act.get("kind", "")) if not pl.act.is_empty() else ""), pl.hp, e.hp, str(e.brain.get("goal")) if e.get("brain") != null else "-", str(e.brain.get("fp").state) if e.get("brain") != null and e.brain.get("fp") != null else "-", "%.2f" % cw.frac() if cw != null else "none"])
+				print("  dbg t=%.1f d=%.1f act=%s plhp=%.0f ehp=%.0f goal=%s fp=%s ward=%s" % [i / 60.0, pl.global_position.distance_to(e.global_position), str(pl.act.get("id", pl.act.get("kind", "")) if not pl.act.is_empty() else ""), pl.hp, e.hp, str(e.brain.get("goal")) if e.get("brain") != null else "-", str(e.brain.get("fp").state) if e.get("brain") != null and e.brain.get("fp") != null else "-", "%.2f" % cw.frac() if cw != null else "none"] + " pl=(%.1f,%.1f,%.1f) ground %.1f" % [pl.global_position.x - spot.x, pl.global_position.y, pl.global_position.z - spot.z, w.ground_height(pl.global_position)] + " tgt=%s" % (str(e.brain.get("target").display_name) if e.get("brain") != null and e.brain.get("target") != null and is_instance_valid(e.brain.get("target")) else "-"))
 			while seen < log_dmg.size():
 				var ev: Array = log_dmg[seen]
 				seen += 1
