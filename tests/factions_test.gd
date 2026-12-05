@@ -291,6 +291,10 @@ class H:
 				s.brain.think_t = 9999.0
 				if s.brain.get("path") != null:
 					s.brain.path = []
+				# a gunman also glances around on his own (Firearm AI 3.0): this check
+				# is about their backs, so they keep looking where they were turned
+				if s.brain.has_method("_fp_on") and s.brain._fp_on():
+					s.brain.fp._scan_t = 9999.0
 		put(spot + Vector3(0.8, 0, 0))
 		await wait(0.4)
 		var sdbg: Array = []
