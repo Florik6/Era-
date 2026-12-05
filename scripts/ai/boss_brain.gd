@@ -421,9 +421,13 @@ func _do(typ: String, spec: Dictionary, dir: Vector3) -> void:
 		"fan":
 			var n: int = spec.get("count", 5)
 			b.start_action("skill", 0.6, 0.5, {"anim": "cast" if b.def.rig != "humanoid" or not b.def.has("weapon") or ItemDB.base(b.def.weapon).get("cat", "") == "staff" else "shoot"})
+			# an even fan has no middle ray: ±8° of a 6-shot fan passes 1.3 m either side of
+			# a hero at 9 m, so whoever just stood still was never hit — shift it half a step
+			# to a random side so one ray always flies straight at the target
+			var half: float = (40.0 / maxf(1.0, n - 1)) * (1.0 if randf() < 0.5 else -1.0) if n % 2 == 0 else 0.0
 			_later(0.3, func():
 				for i in n:
-					var a2: float = deg_to_rad(-40.0 + 80.0 * i / maxf(1.0, n - 1))
+					var a2: float = deg_to_rad(-40.0 + 80.0 * i / maxf(1.0, n - 1) + half)
 					var kind := "magic" if spec.get("dtype", "") in ["fire", "ice", "dark", "time", "lightning"] else "bullet"
 					Projectile.spawn(b, b.chest() + dir * 1.2, dir.rotated(Vector3.UP, a2) * (20.0 if kind == "magic" else 40.0), _dmg(spec, BossBalance.per_projectile(n)), kind, {"range": 26.0, "color": col, "splash": 1.5 if kind == "magic" else 0.0})
 				Audio.play_sfx("fire_cast" if spec.get("dtype", "") == "fire" else "gun_rifle", b.global_position))
