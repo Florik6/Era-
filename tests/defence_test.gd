@@ -741,7 +741,8 @@ class H:
 		var ended: bool = BulletBarrier.state_of(pl) != BulletBarrier.PREPARING
 		var info := "%s %s: stage %d, shots %d, caught %.0f, to HP with the shell up %.0f / after it %.0f, durability low %.0f%%, hero dealt %.0f, top-ups %d, hero hp %.0f/%.0f" % [
 			nm, base if base != "" else id, stage, shots.size(), caught, under, after, min_frac * 100.0, dealt, topups, pl.hp, pl.max_hp]
-		print("FIGHT ", info, " · through the shell by type ", under_by)
+		info += " · through the shell by type " + str(under_by)
+		print("FIGHT ", info)
 		var ok: bool = wd != null and engaged and caught > 0.0 and dealt > 0.0 and ended
 		if nm.begins_with("P6"):
 			# a bullet barrier is not a universal shield: a mage boss's spells partly pass (or it dispels)
@@ -750,7 +751,10 @@ class H:
 			# energy pulses: the astral armour catches 85 % of each (only the reflector holds them all)
 			ok = ok and under <= 0.2 * (under + caught)
 		elif stage >= 4:
-			ok = ok and under <= 0.5                # astral armour / celestial reflector: HP does not fall
+			# astral armour / celestial reflector: plain rounds never reach HP; a gunman's bursting
+			# shell (fa_special: plasma + blast) or a technique passes only its table share (§11, COVER)
+			var plain := float(under_by.get("pierce", 0.0))
+			ok = ok and plain <= 0.5 and under <= 0.25 * (under + caught)
 		else:
 			ok = ok and under < caught              # weaker shells: most of each round is caught
 		ck(nm + ": he fights, the barrier catches it, the hero hits back through his own barrier", ok, info)

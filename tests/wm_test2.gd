@@ -329,6 +329,11 @@ class H:
 			if act != "":
 				acts[act] = int(acts.get(act, 0)) + 1
 		print("  city %s (%s): folk %d, activities %s" % [str(cap.get("name", "")), str(cap.get("type", "")), folk().size(), str(acts)])
+		var trades := {}
+		for a in w.settlement_npcs.get(str(cap.get("id", "")), []):
+			if is_instance_valid(a) and str(a.get_meta("prof", "")) not in ["", "commoner", "guard"]:
+				trades["%s/%s" % [str(a.get_meta("prof", "")), "dead" if a.is_dead else str(a.get_meta("plan", {}).get("act", "-"))]] = 1
+		print("  city trades: ", trades.keys())
 		ck("32) the modern city lives its routine: people work, trade, eat, keep posts", acts.size() >= 3 and (acts.has("work") or acts.has("trade")), str(acts))
 		ck("…no shooting in the streets while the hero walks around", civil_hits == 0, "%s; guards repelled hostile creatures %d×" % [str(civil_detail), guard_defense])
 		ck("…the city stays peaceful", cpz.state_of(cap.id) in ["peaceful", "tense"], cpz.state_of(cap.id))

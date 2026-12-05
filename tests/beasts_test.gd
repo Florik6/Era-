@@ -654,14 +654,16 @@ class H:
 		pl.hp = pl.max_hp
 		var sal = w.spawner.spawn_enemy("fire_salamander", pl.global_position + pl.facing * 2.0, 8)
 		var n0: int = hc.list().size()
+		var dealt_f: Array = []
+		var pdead0: bool = pl.is_dead
 		for i in 4:
-			Combat.deal(sal, pl, {"amount": pl.max_hp * 0.35, "dtype": "fire", "src": sal})
+			dealt_f.append(snappedf(Combat.deal(sal, pl, {"amount": pl.max_hp * 0.35, "dtype": "fire", "src": sal}), 0.1))
 			pl.hp = pl.max_hp
 		var burns := 0
 		for inj in hc.list():
 			if inj.type == "burn":
 				burns += 1
-		ck("Hardcore: a fire creature burns", burns >= 1, "inj=%d" % (hc.list().size() - n0))
+		ck("Hardcore: a fire creature burns", burns >= 1, "inj=%d dealt=%s of max %.0f, dead before %s after %s" % [hc.list().size() - n0, str(dealt_f), pl.max_hp, str(pdead0), str(pl.is_dead)])
 		Profile.char.injuries.clear()     # room for new wounds (the body holds a limited number)
 		var wolf = w.spawner.spawn_enemy("swamp_wolf", pl.global_position - pl.facing * 1.5, 8)
 		var dealt_w: Array = []

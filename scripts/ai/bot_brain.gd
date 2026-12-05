@@ -259,11 +259,15 @@ func _think() -> void:
 	# FIREARM AI 3.0: a gunman fights only whom he has really seen and has a reason to shoot
 	var fp_on := _fp_on()
 	if fp_on:
-		if (committed or (n.hunting_player and not talk_first)) and hero != null and is_instance_valid(hero) and not hero.is_dead and Game.is_enemy(n, hero) and not fp.engaged_with(hero) and n.global_position.distance_to(hero.global_position) < 120.0:
+		# (a hunter who came to speak first is not tipped off and does not pull the hero back
+		# in from his memory: words before shots — WMHunt._fight lifts it if the hero strikes)
+		if (committed or n.hunting_player) and not talk_first and hero != null and is_instance_valid(hero) and not hero.is_dead and Game.is_enemy(n, hero) and not fp.engaged_with(hero) and n.global_position.distance_to(hero.global_position) < 120.0:
 			fp.tip(hero)
 		enemies = enemies.filter(func(e): return fp.engaged_with(e))
 		for id in fp.known:
 			var kk: Dictionary = fp.known[id]
+			if talk_first and kk.a == hero:
+				continue
 			if kk.hostile and fp.engaged_with(kk.a) and not enemies.has(kk.a) and kk.a.global_position.distance_to(n.global_position) < 60.0:
 				enemies.append(kk.a)
 	if wm_stance == "flee" and Game.player != null and is_instance_valid(Game.player) and not Game.player.is_dead:
