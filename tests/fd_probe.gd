@@ -26,6 +26,7 @@ class H:
 	var spot := Vector3.ZERO
 	var log_dmg: Array = []          # [t, target, amount, src, dtype]
 	var shots: Array = []            # Projectiles fired by the watched NPC
+	var shots_blind := 0             # ... fired while the hero was NOT in the shooter's line of sight
 	var watch = null
 	var t0 := 0
 
@@ -58,6 +59,9 @@ class H:
 			# src is set before add_child in Projectile.spawn
 			if nd.src == watch:
 				shots.append(nd)
+				var e: Vector3 = watch.global_position + Vector3(0, 1.6, 0)
+				if not Combat.line_of_sight(e, pl.chest()) and not Combat.line_of_sight(e, pl.global_position + Vector3(0, 1.65, 0)):
+					shots_blind += 1
 
 	func open_spot() -> void:
 		var space = pl.get_world_3d().direct_space_state
@@ -100,6 +104,19 @@ class H:
 		pl.refresh_gear()
 		pl.hp = pl.max_hp
 		pl.mana = pl.max_mana
+
+	## Keep the measurement clean: no stray world spawns, no World Mind orders on the watched NPC.
+	func purge() -> void:
+		for a in Game.actors_near(spot, 75.0):
+			if a == pl or a == watch or not is_instance_valid(a) or a.is_dead:
+				continue
+			if a is NPC and str(a.role) in ["villager", "guard", "trader"]:
+				continue
+			a.queue_free()
+		if watch != null and is_instance_valid(watch):
+			if watch.has_meta("wm_commit_until"):
+				watch.remove_meta("wm_commit_until")
+			watch.hunting_player = false
 
 	func clear_area(c: Vector3, r: float) -> void:
 		for a in Game.actors_near(c, r):
@@ -147,6 +164,7 @@ class H:
 		t0 = Time.get_ticks_msec()
 		if WorldMind.inst != null:
 			WorldMind.inst.director_on = false
+			WorldMind.inst.process_mode = Node.PROCESS_MODE_DISABLED
 		Events.actor_damaged.connect(_dmg)
 		get_tree().node_added.connect(_node_added)
 		_table()
@@ -159,6 +177,7 @@ class H:
 		await _open_fight("mercenary_rifle", 10, 25.0)
 		await _detection("merc_soldier", 10)
 		await _city()
+		print("FP_STATS ", FirePerception.stats, " ammo=", Ammo.stats)
 		print("FD_PROBE_DONE")
 		get_tree().quit()
 
@@ -192,7 +211,11 @@ class H:
 		if n == null:
 			print("OPEN ", id, " spawn failed")
 			return
+		n.set_meta("fp_stance", "aggressive")     # the fire-discipline measurement: no warning phase
+		n.face_dir(Vector3(-1, 0, 0))
+		n.brain.hold(1.5)                          # he stands and looks: detection, not a walk to a chest
 		watch = n
+		shots_blind = 0
 		var wi: Dictionary = n.weapon()
 		var info := Combat.weapon_info(n)
 		print("OPEN %s lvl=%d dist=%.0f weapon=%s base_dmg=%.1f interval=%.3f range=%.1f hero_hp=%.0f armor=%.1f" % [id, lvl, dist, str(wi.get("base", "")), float(info.amount), n.attack_interval(), n.weapon_range(), pl.max_hp, pl.stat("armor")])
@@ -209,6 +232,8 @@ class H:
 			await get_tree().physics_frame
 			if not is_instance_valid(n) or n.is_dead:
 				break
+			if Engine.get_physics_frames() % 15 == 0:
+				purge()
 			if first_seen < 0.0 and n.brain != null and n.brain.goal == "fight" and n.brain.target == pl:
 				first_seen = now() - start
 			if first_shot < 0.0 and shots.size() > 0:
@@ -246,7 +271,9 @@ class H:
 		for i in range(1, hits.size()):
 			if absf(float(hits[i][0]) - float(hits[i - 1][0])) < 0.001:
 				same_t += 1
-		print("OPEN %s lvl=%d same-instant double hits=%d (pellet weapons expected)" % [id, lvl, same_t])
+		print("OPEN %s lvl=%d same-instant double hits=%d (pellet weapons expected) blind_shots=%d" % [id, lvl, same_t, shots_blind])
+		if is_instance_valid(n) and n.brain != null and n.brain.fp != null:
+			print("OPEN %s lvl=%d fp states: %s" % [id, lvl, str(n.brain.fp.log.map(func(x): return x[1]))])
 		watch = null
 		if is_instance_valid(n):
 			n.queue_free()
@@ -258,7 +285,7 @@ class H:
 	func _detection(id: String, lvl: int) -> void:
 		gear_mage(lvl)
 		pl.apply_status("invuln", 999999.0)
-		for case in ["open_front_15", "open_back_15", "wall_15", "wall_8", "open_front_30", "open_front_45"]:
+		for case in ["open_front_15", "open_back_15", "wall_15", "wall_8", "open_front_30", "open_front_45", "terr_15", "terr_leave", "noise_back", "lost_contact"]:
 			clear_area(spot, 70.0)
 			put(pl, spot)
 			await wait(0.3)
@@ -269,6 +296,8 @@ class H:
 				dist = 30.0
 			elif case.ends_with("_45"):
 				dist = 45.0
+			elif case == "lost_contact":
+				dist = 14.0
 			var npos: Vector3 = spot + Vector3(dist, 0, 0)
 			var wall = null
 			if case.begins_with("wall"):
@@ -277,8 +306,14 @@ class H:
 			log_dmg.clear()
 			var n = await shooter(id, npos, lvl)
 			watch = n
+			shots_blind = 0
+			if not case.begins_with("terr"):
+				n.set_meta("fp_stance", "aggressive")
 			# face away from the hero for the "back" case, toward otherwise
 			n.face_dir(Vector3(1, 0, 0) if case.contains("back") else Vector3(-1, 0, 0))
+			n.brain.hold(1.0)
+			var lost_wall = null
+			var real_at_lost := Vector3.ZERO
 			if n.brain != null:
 				n.brain.think_t = 0.0
 			var seen := -1.0
@@ -289,14 +324,34 @@ class H:
 				await get_tree().physics_frame
 				if not is_instance_valid(n):
 					break
+				if Engine.get_physics_frames() % 15 == 0:
+					purge()
 				var g: String = str(n.brain.goal) if n.brain != null else "-"
 				goals[g] = int(goals.get(g, 0)) + 1
 				if seen < 0.0 and n.brain != null and n.brain.target == pl and g == "fight":
 					seen = now() - start
 				if shot < 0.0 and shots.size() > 0:
 					shot = now() - start
+				var el := now() - start
+				if case == "terr_leave" and el > 2.5 and el < 2.6:
+					put(pl, spot - Vector3(30, 0, 0))          # he heeds the warning and walks away
+				if case == "noise_back" and el > 1.0 and el < 1.03:
+					pl.face_dir(Vector3(1, 0, 0))
+					pl.combat_t = 0.0
+					FirePerception.noise(pl.global_position, FirePerception.HEAR_SHOT, pl)
+				if case == "lost_contact" and lost_wall == null and shot >= 0.0 and el > shot + 0.6:
+					# the hero ducks behind a wall and keeps moving sideways out of sight
+					lost_wall = wall_between(spot, n.global_position)
+					put(pl, spot + Vector3(0, 0, 9))
+					real_at_lost = pl.global_position
 			var los := Combat.line_of_sight(n.chest(), pl.chest()) if is_instance_valid(n) else false
-			print("DETECT %-14s los_now=%s targeted_hero@%s first_shot@%s shots=%d hero_dmg_events=%d dist_now=%.1f goals=%s" % [case, str(los), ("%.2fs" % seen) if seen >= 0.0 else "never", ("%.2fs" % shot) if shot >= 0.0 else "never", shots.size(), hero_hits(n).size(), n.global_position.distance_to(pl.global_position) if is_instance_valid(n) else -1.0, str(goals)])
+			print("DETECT %-14s los_now=%s targeted_hero@%s first_shot@%s shots=%d blind_shots=%d hero_dmg_events=%d dist_now=%.1f goals=%s" % [case, str(los), ("%.2fs" % seen) if seen >= 0.0 else "never", ("%.2fs" % shot) if shot >= 0.0 else "never", shots.size(), shots_blind, hero_hits(n).size(), n.global_position.distance_to(pl.global_position) if is_instance_valid(n) else -1.0, str(goals)])
+			if is_instance_valid(n) and n.brain != null and n.brain.fp != null:
+				var fp = n.brain.fp
+				var k: Dictionary = fp.k_of(pl)
+				print("DETECT %-14s fp=%s log=%s lkp_err=%.1f" % [case, fp.state_name(), str(fp.log.map(func(x): return x[1])), (k.lkp.distance_to(pl.global_position) if not k.is_empty() else -1.0)])
+			if lost_wall != null:
+				lost_wall.queue_free()
 			watch = null
 			if is_instance_valid(n):
 				n.queue_free()
@@ -351,9 +406,13 @@ class H:
 		var civ_hits := 0
 		var guard_vs_hero := 0
 		var guard_vs_bandit := 0
+		var guard_hits := 0
 		for e in log_dmg:
 			if e[3] == b and e[1] != pl:
-				civ_hits += 1
+				if e[1] is NPC and str(e[1].role) in ["villager", "trader", "healer"]:
+					civ_hits += 1
+				else:
+					guard_hits += 1
 		for g in guards:
 			if is_instance_valid(g) and g.brain != null:
 				if g.brain.target == pl:
@@ -364,5 +423,5 @@ class H:
 		for f in folk:
 			if is_instance_valid(f) and Game.is_enemy(f, pl):
 				folk_hostile += 1
-		print("CITY gunman 12s: shots=%d hits_on_bystanders=%d guards_vs_hero=%d guards_vs_gunman=%d folk_hostile_to_hero=%d gunman_alive=%s" % [shots.size(), civ_hits, guard_vs_hero, guard_vs_bandit, folk_hostile, str(is_instance_valid(b) and not b.is_dead)])
+		print("CITY gunman 12s: shots=%d hits_on_civilians=%d hits_on_armed=%d guards_vs_hero=%d guards_vs_gunman=%d folk_hostile_to_hero=%d gunman_alive=%s" % [shots.size(), civ_hits, guard_hits, guard_vs_hero, guard_vs_bandit, folk_hostile, str(is_instance_valid(b) and not b.is_dead)])
 		watch = null

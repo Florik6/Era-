@@ -204,6 +204,7 @@ func _end(pos: Vector3, explode: bool = true) -> void:
 		var inf := info.duplicate()
 		inf.amount *= 0.75
 		inf.proc = true
+		inf.skip_ids = hit_ids.duplicate()     # the one it struck is not hit again by the blast
 		if sch != "":
 			MagicFX.impact(pos, sch, splash)
 			if splash >= 3.0:

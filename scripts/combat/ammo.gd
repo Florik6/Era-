@@ -136,14 +136,17 @@ static func set_loaded(a, n: int) -> void:
 static func reserve(a, kind := "") -> int:
 	if a.data == null:
 		return 0
+	if a.has_meta("npc_ammo"):
+		return maxi(0, int(a.get_meta("npc_ammo")))      # FIREARM AI 3.0: an NPC's real magazines
 	var k := kind if kind != "" else kind_of(a.weapon())
 	if k == "":
 		return 0
 	return a.data.inv.count(k)
 
-## NPCs never run dry (they still reload); the hero and companions do.
+## Only NPCs without a counted reserve (bosses, old saves) never run dry; armed
+## NPCs carry a few magazines (FirePerception.init_ammo) and the hero his own.
 static func unlimited(a) -> bool:
-	return not a.is_player
+	return not a.is_player and not a.has_meta("npc_ammo")
 
 static func can_fire(a, n := 1) -> bool:
 	var it: Dictionary = a.weapon()
@@ -172,6 +175,13 @@ static func consume(a, n := 1) -> bool:
 		stats.shots += n
 		return true
 	if unlimited(a):
+		return true
+	if a.has_meta("npc_ammo"):
+		var left := reserve(a)
+		if left < n:
+			return false
+		a.set_meta("npc_ammo", left - n)
+		stats.shots += n
 		return true
 	if not a.data.inv.consume(kind_of(it), n):
 		return false
@@ -226,7 +236,10 @@ static func finish_reload(a) -> void:
 		take = mini(need, reserve(a))
 		if take <= 0:
 			return
-		a.data.inv.consume(kind_of(it), take)
+		if a.has_meta("npc_ammo"):
+			a.set_meta("npc_ammo", reserve(a) - take)
+		else:
+			a.data.inv.consume(kind_of(it), take)
 	it["mag_cur"] = cur + take
 	stats.reloads_done += 1
 
@@ -419,7 +432,15 @@ static func _rng() -> RandomNumberGenerator:
 static func victim_drop(victim, era: int) -> Dictionary:
 	var rng := _rng()
 	var fam := family_for(victim.weapon_base()) if victim.has_method("weapon_base") else ""
-	if fam != "" and rng.randf() < 0.55:
+	if fam != "" and victim.has_meta("npc_ammo"):
+		# what he really had left: a gunman who fired everything drops nothing
+		var left := int(victim.get_meta("npc_ammo"))
+		if left > 0 and rng.randf() < 0.75:
+			var st := stack(fam, rng)
+			if not st.is_empty():
+				st.qty = clampi(left / 2, 1, int(st.get("qty", 1)) * 2)
+			return st
+	elif fam != "" and rng.randf() < 0.55:
 		return stack(fam, rng)
 	if rng.randf() < 0.12:
 		return loot_for(Game.player, era, rng)

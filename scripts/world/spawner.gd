@@ -92,8 +92,11 @@ func suitable(pool: Array) -> Array:
 func _place(a: Node3D, pos: Vector3) -> void:
 	if world.has_method("ground_height"):
 		pos.y = world.ground_height(pos) + 0.2
+	var had_home: bool = a is NPC and a.home != Vector3.ZERO
 	root.add_child(a)
 	a.global_position = pos
+	if a is NPC and not had_home:
+		a.home = pos        # _ready ran before the move: home is where it really appeared
 	if a.has_method("reset_physics_interpolation"):
 		a.reset_physics_interpolation()
 	# file the newcomer at its real place right away: until its first physics

@@ -41,6 +41,9 @@ var flee_pos := Vector3.INF      # flee from a place (catastrophe) instead of an
 var routine := {}                # CityLife plan being carried out
 var _r_state := ""               # "" walking | "door" entering | "at" at the spot
 var _r_patrol_i := 0
+var fp: FirePerception = null   # FIREARM AI 3.0: what an armed NPC really knows (created when it holds a gun)
+var _fp_pt := Vector3.INF
+var _fp_pt_t := 0.0
 
 func _init(npc) -> void:
 	n = npc
@@ -65,6 +68,8 @@ func _on_damaged(t, amount: float, src, _dtype: String) -> void:
 	if not is_instance_valid(n) or src == null or not is_instance_valid(src):
 		return
 	if t == n:
+		if fp != null:
+			fp.on_damaged(src)
 		var r := r_of(src.actor_id)
 		r.fear += amount / maxf(1.0, n.max_hp) * 0.5
 		r.grudge += amount / maxf(1.0, n.max_hp) * 0.4
@@ -184,6 +189,8 @@ func _tick(delta: float) -> void:
 				n.move_input = away.normalized()
 		return
 	swap_cd = maxf(0.0, swap_cd - delta)
+	if fp != null:
+		fp.update(delta)
 	think_t -= delta
 	if think_t <= 0.0:
 		var far = Game.player != null and is_instance_valid(Game.player) and n.global_position.distance_squared_to(Game.player.global_position) > 3600.0
@@ -242,6 +249,16 @@ func _think() -> void:
 	var talk_first: bool = n.has_meta("wm_talk_first")
 	if talk_first and hero != null:
 		enemies.erase(hero)
+	# FIREARM AI 3.0: a gunman fights only whom he has really seen and has a reason to shoot
+	var fp_on := _fp_on()
+	if fp_on:
+		if (committed or (n.hunting_player and not talk_first)) and hero != null and is_instance_valid(hero) and not hero.is_dead and Game.is_enemy(n, hero) and not fp.engaged_with(hero) and n.global_position.distance_to(hero.global_position) < 120.0:
+			fp.tip(hero)
+		enemies = enemies.filter(func(e): return fp.engaged_with(e))
+		for id in fp.known:
+			var kk: Dictionary = fp.known[id]
+			if kk.hostile and fp.engaged_with(kk.a) and not enemies.has(kk.a) and kk.a.global_position.distance_to(n.global_position) < 60.0:
+				enemies.append(kk.a)
 	if wm_stance == "flee" and Game.player != null and is_instance_valid(Game.player) and not Game.player.is_dead:
 		if n.global_position.distance_to(Game.player.global_position) < 40.0:
 			threat = Game.player
@@ -301,7 +318,7 @@ func _think() -> void:
 	if n.hunting_player and not talk_first and Game.player and not Game.player.is_dead:
 		var dp: float = n.global_position.distance_to(Game.player.global_position)
 		if dp < 120.0 and best_goal != "flee":
-			if dp < sight:
+			if dp < sight and (not fp_on or fp.engaged_with(Game.player)):
 				best_goal = "fight"
 				best_t = Game.player
 				best_s = 3.0
@@ -327,6 +344,15 @@ func _think() -> void:
 					best_goal = "fight"
 					best_t = pt
 					n.add_aggro(pt, 20.0)
+	# FIREARM AI 3.0: suspicion, a check, a search or the way back to the post
+	if fp_on and best_goal != "flee" and best_goal != "fight" and fp.wants_attention():
+		best_goal = "fp"
+		best_s = maxf(best_s, 1.5)
+		best_t = fp.focus
+	# out of rounds with nothing else to hold: back off
+	if fp_on and fp.dry and best_goal == "fight" and Ammo.loaded(n) <= 0 and Ammo.reserve(n) <= 0:
+		best_goal = "flee"
+		threat = best_t
 	# a committed fighter does not wander off to pick up orbs or loot mid-fight
 	if (best_goal == "idle" or best_s < 0.8) and not (committed and best_goal == "fight"):
 		var alt := _peaceful_goal(hp_f)
@@ -419,6 +445,11 @@ func _peaceful_goal(hp_f: float) -> Dictionary:
 		return {"g": "wander_home", "s": 0.6}
 	if n.role == "companion" or n.role == "double":
 		return {"g": "idle", "s": 0.1}
+	# a territorial guard (factory guard, hired rifleman, PMC) keeps to his post and watches
+	if str(n.def_id) != "" and str(DBActors.eget(n.def_id, {}).get("stance", "")) == "territorial":
+		if n.global_position.distance_to(n.home) > 9.0 or randf() < 0.35:
+			return {"g": "wander_home", "s": 0.6}
+		return {"g": "idle", "s": 0.5}
 	# contenders / bandits: slither-style growth
 	if n.can_loot and w.get("loot") and n.data:
 		var drop = w.loot.wanted_drop_near(n, 22.0)
@@ -636,6 +667,8 @@ func _act(delta: float) -> void:
 			_work(delta)
 		"hold":
 			n.move_input = Vector3.ZERO
+		"fp":
+			_fp_act(delta)
 		_:
 			_follow_path(delta)
 
@@ -845,6 +878,21 @@ func _combat(delta: float) -> void:
 	if d > 40.0:
 		goal = "idle"
 		return
+	# FIREARM AI 3.0: an unseen target is never tracked by its real position —
+	# the gunman holds on the last place he saw it, then searches there
+	var fp_on := _fp_on()
+	if fp_on:
+		if not fp.sees(t):
+			var wb: Dictionary = n.weapon_base()
+			if Ammo.has_mag(wb) and Ammo.loaded(n) < int(wb.get("mag", 1)) and n.reload_t <= 0.0 and Ammo.reserve(n) > 0 and n.act.is_empty():
+				n.reload()          # the lull is the time to reload
+			if fp.state in [FirePerception.LOST, FirePerception.SEARCHING]:
+				_fp_act(delta)
+			else:
+				n.move_input = Vector3.ZERO
+				_turn_to(fp.lkp_of(t) - n.global_position, delta)
+			return
+		r = fp.effective_range(t)
 	# weapon swap by distance
 	if swap_cd <= 0.0 and n.data:
 		swap_cd = 5.0
@@ -872,6 +920,13 @@ func _combat(delta: float) -> void:
 		if d <= r and _has_los(t, delta) and not AbilityAI.is_healer(n):
 			n.attack(dir)
 	elif ranged:
+		if fp_on and Ammo.loaded(n) <= 0 and Ammo.reserve(n) <= 0 and n.reload_t <= 0.0:
+			fp.out_of_ammo()
+			if not _swap_dry():
+				threat = t
+				goal = "flee"
+				think_t = 5.0
+			return
 		var want_cover: bool = (p.caution > 0.55 or DBActors.eget(n.def_id, {}).get("cover", false) or lost_to_ranged >= 2) and t_ranged
 		if want_cover:
 			cover_t -= delta
@@ -886,7 +941,11 @@ func _combat(delta: float) -> void:
 			_steer(-dir, delta, 0.9)
 		else:
 			_steer(dir.cross(Vector3.UP) * strafe, delta, 0.6)
-		if d <= r and _has_los(t, delta):
+		if fp_on:
+			if fp.state in [FirePerception.AIMING, FirePerception.FIRING] and fp.gap_t <= 0.0:
+				n.move_input *= 0.2         # a shooter steadies for the burst
+			fp.fire_control(t, d, delta)
+		elif d <= r and _has_los(t, delta):
 			n.attack(dir)
 	else:
 		if d > r * 0.8:
@@ -935,6 +994,8 @@ func _swap_to(cats: Array) -> void:
 	var best := {}
 	for it in n.data.inv.items:
 		var b := ItemDB.base(it.base)
+		if b.get("cat", "") == "firearm" and _gun_dry(it, b):
+			continue          # an empty gun with no rounds left is not picked up again
 		if b.get("slot", "") == "main" and b.get("cat", "") in cats:
 			if best.is_empty() or ItemDB.power(it) > ItemDB.power(best):
 				best = it
@@ -942,6 +1003,74 @@ func _swap_to(cats: Array) -> void:
 		var res: Dictionary = n.data.inv.equip_item(best)
 		if res.ok:
 			n.refresh_gear()
+
+func _gun_dry(it: Dictionary, b: Dictionary) -> bool:
+	if not n.has_meta("npc_ammo") or int(n.get_meta("npc_ammo")) > 0:
+		return false
+	return Ammo.has_mag(b) and it.has("mag_cur") and int(it.mag_cur) <= 0
+
+## Out of rounds: another loaded gun, else a blade. False: nothing to hold.
+func _swap_dry() -> bool:
+	var cur: Dictionary = n.weapon()
+	var best := {}
+	for it in n.data.inv.items:
+		if it == cur:
+			continue
+		var b := ItemDB.base(it.base)
+		if b.get("slot", "") != "main":
+			continue
+		if b.get("cat", "") == "firearm":
+			if not _gun_dry(it, b) and (not it.has("mag_cur") or int(it.mag_cur) > 0):
+				best = it
+				break
+		elif b.get("cat", "") in DBSkills.MELEE_CATS and best.is_empty():
+			best = it
+	if best.is_empty():
+		return false
+	var res: Dictionary = n.data.inv.equip_item(best)
+	if res.ok:
+		n.refresh_gear()
+		return true
+	return false
+
+func _fp_on() -> bool:
+	if n.data == null or n.is_player or n.weapon_cat() != "firearm":
+		return false
+	if fp == null:
+		fp = FirePerception.new(n)
+	return true
+
+## FIREARM AI 3.0: the gunman's own movement while suspicious, checking,
+## searching or walking back to his post.
+func _fp_act(delta: float) -> void:
+	if fp == null:
+		goal = "idle"
+		return
+	match fp.state:
+		FirePerception.SUSPICIOUS, FirePerception.DETECTED, FirePerception.LOST, FirePerception.HOSTILE, FirePerception.AIMING, FirePerception.FIRING:
+			n.move_input = Vector3.ZERO
+			var lk: Vector3 = fp.lkp_of(fp.focus) if fp.focus != null and is_instance_valid(fp.focus) else fp.search_pt
+			if lk != Vector3.INF:
+				_turn_to(lk - n.global_position, delta)
+		FirePerception.INVESTIGATING, FirePerception.SEARCHING:
+			_fp_pt_t -= delta
+			if _fp_pt == Vector3.INF or n.global_position.distance_to(_fp_pt) < 1.5 or _fp_pt_t <= 0.0:
+				if _fp_pt == Vector3.INF and fp.search_pt != Vector3.INF:
+					_fp_pt = fp.search_pt
+				else:
+					_fp_pt = fp.next_search_point()
+				_fp_pt_t = 6.0
+			_move_to(_fp_pt, delta, 0.6)
+		FirePerception.RETURNING:
+			_fp_pt = Vector3.INF
+			if n.global_position.distance_to(fp.post) > 2.5:
+				_move_to(fp.post, delta, 0.6)
+			else:
+				n.move_input = Vector3.ZERO
+		_:
+			_fp_pt = Vector3.INF
+			goal = "idle"
+			think_t = 0.0
 
 func _find_cover(t) -> Variant:
 	var best = null

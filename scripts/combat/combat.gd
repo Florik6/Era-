@@ -119,9 +119,9 @@ static func deal(att, tgt, info: Dictionary) -> float:
 			amt *= 0.7
 		if att.statuses.has("mutation") and att.statuses.mutation.get("good", true):
 			amt *= 1.3
-		# crit
+		# crit (an NPC's round has none: its hits are placed by the body zone instead)
 		var cc: float = att.stat("crit") if att.data else 0.05
-		if randf() < cc:
+		if randf() < cc and not info.get("no_crit", false):
 			crit = true
 			amt *= 1.8 + att.hook("crit_dmg")
 		# backstab
@@ -196,6 +196,9 @@ static func deal(att, tgt, info: Dictionary) -> float:
 	if info.get("crit_force", false) and not crit:
 		crit = true
 		amt *= 1.6
+	# FIREARM AI 3.0: an ordinary NPC round never takes a third of a life at once
+	if info.get("no_crit", false) and info.get("npc_round", false):
+		amt = minf(amt, tgt.max_hp * FirePerception.NPC_ROUND_CAP)
 	info.amount = amt
 	info.crit = crit
 	if att != null and is_instance_valid(att) and info.get("src") == null:
@@ -462,6 +465,8 @@ static func aoe(att, center: Vector3, r: float, info: Dictionary, need_los: bool
 			continue
 		if need_los and not line_of_sight(eye, t.chest()):
 			continue
+		if info.has("skip_ids") and info.skip_ids.has(t.actor_id):
+			continue        # the projectile already hit this one: one shot, one registration
 		var dealt := deal(att, t, info.duplicate())
 		hits.append(t)
 		if dealt > 0 and info.get("pull", 0.0) > 0.0:
@@ -479,6 +484,16 @@ static func fire_weapon(att: Actor) -> void:
 	var info := weapon_info(att)
 	info.melee = false
 	info.knock = 1.0
+	# FIREARM AI 3.0: an NPC's round (no crits) — the hero's own guns are unchanged
+	if cat == "firearm" and not att.is_player and att.data != null and att.kind == "humanoid":
+		info.amount = float(info.amount) * FirePerception.NPC_ROUND_MULT
+		info.no_crit = true
+		info.npc_round = true
+	# the aiming error of an NPC shooter (FirePerception.aim_error), used once
+	var aim_off := 0.0
+	if att.has_meta("fp_aim_off"):
+		aim_off = deg_to_rad(float(att.get_meta("fp_aim_off")))
+		att.remove_meta("fp_aim_off")
 	var muzzle := att.chest() + att.facing * (0.5 + WeaponModels.muzzle_length(model) * 0.6) + Vector3(0, 0.1, 0)
 	var spread: float = b.get("spread", 2.0)
 	var tk: Dictionary = TechKnow.mods(att) if att.data and TechKnow.item_family(att.weapon()) != "" else {"spread": 1.0, "heat": 1.0}
@@ -537,7 +552,7 @@ static func fire_weapon(att: Actor) -> void:
 		info.amount = info.amount
 	for i in pellets:
 		var ang := deg_to_rad(randf_range(-spread, spread) * (0.5 if pellets == 1 else 1.0))
-		var dir := att.facing.rotated(Vector3.UP, ang)
+		var dir := att.facing.rotated(Vector3.UP, ang + aim_off)
 		var opts := {"pierce": pierce + int(amods.get("pierce", 0)), "range": range_m, "splash": maxf(float(b.get("splash", 0.0)), float(amods.get("splash", 0.0))), "homing": b.get("homing", 0.0)}
 		if info.get("resonant", false) and i == 0:
 			opts.on_end = func(pos: Vector3):
@@ -561,6 +576,8 @@ static func fire_weapon(att: Actor) -> void:
 		"tesla_gun": snd = "lightning"
 	Audio.play_sfx(snd, att.global_position, -3.0 if not att.is_player else 0.0)
 	VFX.muzzle(muzzle, att.facing, model, kind)
+	# a shot is heard: armed NPCs nearby turn toward it (only a rough direction)
+	FirePerception.noise(att.global_position, FirePerception.HEAR_SHOT if cat == "firearm" else FirePerception.HEAR_BOW, att)
 
 static func staff_bolt(att: Actor) -> void:
 	var info := weapon_info(att)
