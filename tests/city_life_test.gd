@@ -48,6 +48,8 @@ class H:
 			return
 		civil_hits += 1
 		var k := "%s->%s" % [str(src.get("role")), str(t.get("role"))]
+		if OS.get_environment("CITY_DEBUG") != "" and civil_hits <= 12:
+			print("  civdbg %s(%s %s) -> %s(%s %s) %.0f %s d=%.1f" % [str(src.get("display_name")), str(src.get("team")), str(src.get("unit_role")), str(t.get("display_name")), str(t.get("team")), str(t.get("unit_role")), amount, _dt, src.global_position.distance_to(t.global_position)])
 		civil_detail[k] = int(civil_detail.get(k, 0)) + 1
 	## who repels the raid: guards, but also the capital's archmage mentors and
 	## faction soldiers often cut the band down before a guard gets there
